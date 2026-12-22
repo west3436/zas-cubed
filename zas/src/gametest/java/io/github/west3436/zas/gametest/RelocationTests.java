@@ -21,6 +21,7 @@ import io.github.west3436.zas.api.relocation.RelocationResult;
 import io.github.west3436.zas.api.relocation.RelocationTicket;
 import io.github.west3436.zas.api.relocation.Relocations;
 import io.github.west3436.zas.config.ZasServerConfig;
+import io.github.west3436.zas.engine.scheduler.Relocation;
 import io.github.west3436.zas.environment.Ambients;
 import io.github.west3436.zas.environment.DimensionAmbient;
 import io.github.west3436.zas.persistence.AtmosPersistence;
@@ -452,6 +453,39 @@ public final class RelocationTests {
         h.assertValueEqual(areaAt(r.level, r.abs(10, 0, 4)), Optional.of(hangar), "the hangar outside the box");
         h.assertValueEqual(areaAt(r.level, d.map(r.abs(0, 0, 0))), Optional.empty(), "the hangar at the destination");
         h.assertValueEqual(store.size(hangar), 55, "the hangar's blocks");
+        h.succeed();
+    }
+
+    /**
+     * The event of a move that takes only some of a box's blocks, as a ship's does, says which went:
+     * not the one left behind in the box, nor one outside it. Every block went where a mover names only
+     * a box, as through the public API (API-067, API-070).
+     */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = BATCH)
+    public static void api_070_the_event_says_which_blocks_moved(GameTestHelper h) {
+        Rooms r = rooms(h, h.getLevel(), 10, 100);
+        r.clear(0, 0, 50, 8);
+        BlockPos goes = r.abs(1, 1, 1);
+        BlockPos stays = r.abs(3, 1, 3);
+        BlockPos outside = r.abs(8, 1, 1);
+        Destination d = Destination.offset(r.level, new Vec3i(20, 0, 0));
+        for (boolean some : new boolean[] {true, false}) {
+            BoundingBox box = box(r, 0, 0, some ? 6 : 5, 4); // two boxes, to tell the events apart
+            RelocationTicket ticket = some
+                    ? Rooms.service()
+                            .relocator()
+                            .begin(r.level, box, new Relocation.Blocks(new long[] {goes.asLong()}), null, MOVER)
+                    : Relocations.begin(r.level, box, MOVER);
+            r.settle(Relocations.complete(ticket, d));
+            List<BlocksMovedEvent> fired =
+                    MOVED.stream().filter(e -> e.box().equals(box)).toList();
+            h.assertValueEqual(fired.size(), 1, "the events of the move");
+            BlocksMovedEvent e = fired.getFirst();
+            h.assertTrue(e.moved(goes), "a block that went");
+            h.assertValueEqual(e.map(goes), goes.offset(20, 0, 0), "where it went");
+            h.assertValueEqual(e.moved(stays), !some, "the other block in the box");
+            h.assertFalse(e.moved(outside), "a block outside the box");
+        }
         h.succeed();
     }
 
