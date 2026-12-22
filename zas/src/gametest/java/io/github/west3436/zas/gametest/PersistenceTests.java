@@ -112,6 +112,12 @@ public final class PersistenceTests {
      */
     private static final String PALETTE = "data_009_palette";
 
+    /**
+     * The slow reload test's own batch: it holds the new table back over several server ticks, and any
+     * other test that ran an atmos tick then would wait for it.
+     */
+    private static final String SLOW_RELOAD = "data_009_slow_reload";
+
     /** The level the restart tests stop and start: the Nether, which only quick tests otherwise use. */
     private static ServerLevel restartLevel(GameTestHelper h) {
         ServerLevel nether = h.getLevel().getServer().getLevel(Level.NETHER);
@@ -1083,7 +1089,7 @@ public final class PersistenceTests {
      * holding up the server, and a sealed room stays as it is. A block placed and gas added meanwhile
      * take effect in the first atmos tick after, and the room is never open.
      */
-    @GameTest(template = "empty", timeoutTicks = 200, batch = PALETTE)
+    @GameTest(template = "empty", timeoutTicks = 200, batch = SLOW_RELOAD)
     public static void data_009_atmos_ticks_wait_for_a_slow_reload(GameTestHelper h) {
         Rooms r = new Rooms(h, 5604);
         r.holdLoaded(List.of(r.chunk(8), r.chunk(24)));
