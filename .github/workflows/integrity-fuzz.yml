@@ -41,7 +41,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      # The parts need the same files, so the first alone saves them, on main: a
+      # copy each took 4 of the 10 GB GitHub keeps, and pushed out the caches the
+      # other nightly workflows restore.
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ matrix.part != 1 || github.ref != 'refs/heads/main' }}
       - name: Fuzz
         timeout-minutes: 30
         shell: bash
