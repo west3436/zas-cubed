@@ -159,7 +159,8 @@ public final class BreachResolver {
                     switch (result) {
                         case FillResult.Enclosed e -> new Breach.Pocket(s, z, e);
                         case FillResult.Open o -> new Breach.Vent(s, z, o.reason());
-                        case FillResult.Unresolved u -> new Breach.Hold(s, z, u.missingSections());
+                        case FillResult.Unresolved u ->
+                            new Breach.Hold(s, z, u.missingSections(), fill.visitedSections(topology));
                     });
         }
         return out;
@@ -190,7 +191,7 @@ public final class BreachResolver {
         long[] seeds = {seed};
         return reason != null
                 ? new Breach.Vent(seeds, zones.sortedDistinct(), reason)
-                : new Breach.Hold(seeds, zones.sortedDistinct(), topology.columnGaps(seed));
+                : new Breach.Hold(seeds, zones.sortedDistinct(), topology.columnGaps(seed), new long[0]);
     }
 
     private static void addZonesBeside(ZoneGraph graph, CellTopology topology, long seed, LongList zones) {

@@ -97,6 +97,22 @@ public interface Classifier {
     }
 
     /**
+     * Whether a region waiting for an unloaded chunk has cells in a section, so the scheduler keeps it
+     * mirrored though no zone is near. The default keeps none.
+     */
+    default boolean keeps(long section) {
+        return false;
+    }
+
+    /**
+     * Whether a classification waits for a chunk known to be unloaded, so the mirror must go on knowing
+     * it is. The default waits for none.
+     */
+    default boolean awaits(long chunk) {
+        return false;
+    }
+
+    /**
      * Unzoned cells known to lie in regions left unresolved because they reach unloaded chunks
      * (GEO-024, GEO-026), such as the seeds of breaches held until those chunks load. For the
      * debug overlay (CLIENT-005), which shows those regions; the default knows of none.

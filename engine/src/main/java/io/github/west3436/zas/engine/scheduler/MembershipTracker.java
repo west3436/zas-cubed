@@ -73,6 +73,12 @@ final class MembershipTracker implements MembershipListener {
         }
     }
 
+    /** The sections a zone has cells in now; empty if it has none. Not a copy. */
+    long[] sections(long zoneId) {
+        Membership.ZoneSections z = zones.get(zoneId);
+        return z == null ? new long[0] : z.sections();
+    }
+
     /** The chunks a zone has cells in now, ascending; empty if it has none. Not a copy. */
     long[] chunks(long zoneId) {
         Membership.ZoneSections z = zones.get(zoneId);

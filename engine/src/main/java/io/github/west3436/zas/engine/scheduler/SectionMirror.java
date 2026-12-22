@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.IntPredicate;
+import java.util.function.LongPredicate;
 
 /**
  * The worker's decoded copies of the sections it needs (architecture §4.3): sections holding or
@@ -22,6 +23,9 @@ public final class SectionMirror implements SectionLookup {
     private final Map<Long, SectionSnapshot> sections = new HashMap<>();
     private final Set<Long> unloadedChunks = new HashSet<>();
     private final Set<Long> unavailable = new HashSet<>();
+    /** Whether {@link #forgetDistant} may find anything to forget: something came or went since it last ran. */
+    private boolean distant;
+
     private final int minSectionY;
     private final int maxSectionY;
 
@@ -222,6 +226,7 @@ public final class SectionMirror implements SectionLookup {
     }
 
     void remove(long key) {
+        distant = true;
         sections.remove(key);
         flagged.remove(key);
         fragile.remove(key);
@@ -234,14 +239,15 @@ public final class SectionMirror implements SectionLookup {
     }
 
     /**
-     * Notes an unload. Only chunks the mirror holds sections of are remembered, so exploring
-     * doesn't grow the set; a fill reaching any other unloaded chunk finds it missing, asks for it,
-     * and learns it is unloaded from the next batch.
+     * Notes an unload. Only chunks the mirror holds sections of are remembered, until {@link
+     * #forgetDistant} drops them, so exploring doesn't grow the set; a fill reaching any other unloaded
+     * chunk finds it missing, asks for it, and learns it is unloaded from the next batch.
      */
     void chunkUnloaded(long chunk) {
         for (long key : sections.keySet()) {
             if (SectionKeys.chunkOf(key) == chunk) {
                 unloadedChunks.add(chunk);
+                distant = true;
                 return;
             }
         }
@@ -250,6 +256,37 @@ public final class SectionMirror implements SectionLookup {
     void unavailable(long section) {
         if (!sections.containsKey(section)) {
             unavailable.add(section);
+            distant = true;
         }
+    }
+
+    /**
+     * Forgets the unloaded chunks and unavailable sections that nothing asks about any more, or the
+     * mirror would remember every chunk that ever unloaded with a zone in or beside it: those with no
+     * mirrored section in the chunk or in the four beside it.
+     *
+     * @param awaited the chunks to go on knowing about all the same
+     */
+    void forgetDistant(LongPredicate awaited) {
+        if (!distant) {
+            return;
+        }
+        distant = false;
+        if (unloadedChunks.isEmpty() && unavailable.isEmpty()) {
+            return;
+        }
+        Set<Long> near = new HashSet<>();
+        for (long key : sections.keySet()) {
+            int x = SectionKeys.x(key);
+            int z = SectionKeys.z(key);
+            near.add(SectionKeys.chunk(x, z));
+            near.add(SectionKeys.chunk(x + 1, z));
+            near.add(SectionKeys.chunk(x - 1, z));
+            near.add(SectionKeys.chunk(x, z + 1));
+            near.add(SectionKeys.chunk(x, z - 1));
+        }
+        LongPredicate forget = chunk -> !near.contains(chunk) && !awaited.test(chunk);
+        unloadedChunks.removeIf(forget::test);
+        unavailable.removeIf(key -> forget.test(SectionKeys.chunkOf(key)));
     }
 }

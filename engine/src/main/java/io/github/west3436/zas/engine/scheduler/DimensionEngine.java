@@ -124,6 +124,8 @@ public final class DimensionEngine {
     private final TreeMap<Long, long[]> missingChunks = new TreeMap<>();
     /** Zones rebuilt from saved shares whose surface is classified when they resume: id to held blocks. */
     private final TreeMap<Long, long[]> rebuilt = new TreeMap<>();
+    /** Whether a zone whose chunks have all unloaded stays in memory for an edge, to be evicted later. */
+    private boolean evictLater;
     /** The latest capture of each section with changes held for paused zones (GEO-037). */
     private final TreeMap<Long, SectionSnapshot> heldTruth = new TreeMap<>(SectionKeys::compare);
     /** The world's limits as of the last batch (GEO-031). */
@@ -265,9 +267,9 @@ public final class DimensionEngine {
         return graph;
     }
 
-    /** For tests: how many times the heat phase has resolved every zone's links (ENV-017). */
-    long heatResolutions() {
-        return conduction.resolutions();
+    /** The heat phase, for tests of what it keeps between ticks (ENV-017). */
+    Conduction conduction() {
+        return conduction;
     }
 
     /** The section mirror. Same thread rule as {@link #graph()}. */
@@ -805,7 +807,7 @@ public final class DimensionEngine {
         // gas stays in its zone (CORE-022) before any split the change causes is found (CORE-024).
         CellSet changedCells = new CellSet();
         CellSet toRefresh = new CellSet();
-        if (batch.unloadedChunks().length > 0) {
+        if (batch.unloadedChunks().length > 0 || evictLater) {
             evictUnloaded();
         }
         dropUnloadedSections(toRefresh);
@@ -989,9 +991,11 @@ public final class DimensionEngine {
 
     /**
      * Takes out of memory every zone whose chunks have all unloaded and that shares no edge with a
-     * zone that has a loaded chunk (architecture §4.5). Its state is in the chunks' saved shares.
+     * zone that has a loaded chunk (architecture §4.5). Its state is in the chunks' saved shares. One
+     * that stays for such an edge is looked at again every tick, since the zone across it may end.
      */
     private void evictUnloaded() {
+        evictLater = false;
         Zone[] zs = graph.zones().toArray(Zone[]::new);
         int n = zs.length;
         long[] ids = new long[n];
@@ -1026,6 +1030,7 @@ public final class DimensionEngine {
                     Zone other = e.other(zs[i]);
                     if (other != null && !evict[Arrays.binarySearch(ids, other.id())]) {
                         evict[i] = false;
+                        evictLater = true;
                         changed = true;
                         break;
                     }
@@ -2281,19 +2286,24 @@ public final class DimensionEngine {
     }
 
     /**
-     * Keeps the sections holding zoned cells and their six neighbours, and drops the rest
-     * (architecture §4.3). While a classification waits for sections nothing is dropped, so each
-     * round of fetching adds to what the next fill sees and the classification always finishes.
+     * Keeps the sections holding zoned cells and their six neighbours, and those of regions held at
+     * unloaded chunks, and drops the rest (architecture §4.3). While a classification waits for
+     * loaded sections nothing is dropped, so each round of fetching adds to what the next fill sees and
+     * the classification always finishes.
      */
     private void retain() {
         if (!buffered.isEmpty() || classifier.hasPending() || !waitingArrivals.isEmpty()) {
             return;
         }
         for (long key : mirror.keys()) {
-            if (!membership.hasSection(key) && !bordersZoned(key) && !heldTruth.containsKey(key)) {
+            if (!membership.hasSection(key)
+                    && !bordersZoned(key)
+                    && !heldTruth.containsKey(key)
+                    && !classifier.keeps(key)) {
                 mirror.remove(key);
             }
         }
+        mirror.forgetDistant(classifier::awaits);
     }
 
     private boolean bordersZoned(long key) {
