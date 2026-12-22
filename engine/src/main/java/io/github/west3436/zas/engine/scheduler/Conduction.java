@@ -37,13 +37,15 @@ import java.util.TreeMap;
  * linked through that block (HEAT-013). A block of U 0 has an infinite resistance: a line that
  * crosses one ends there and makes no link, so it neither conducts nor radiates (HEAT-019).
  *
- * <p><b>Resolution.</b> A link to a cell is resolved to the cell's zone, or to the ambient if it is
- * unzoned, and again only when the link is rebuilt or a cell joins or leaves a zone in the section it
- * leads to. A zone's links to sources become a total conductance and a
- * weighted temperature, and its links to the ground and an ambient with gas a total conductance to
- * the ambient, whose temperature each step reads, so a change of temperature needs no resolution
- * (ENV-017); links to an unzoned cell in a vacuum ambient radiate (HEAT-004); links between two
- * zones become one conductance per pair, the mean of what each side found, so the pair is symmetric.
+ * <p><b>Resolution.</b> A link to a cell is resolved to the cell's zone, or to the ambient if it
+ * is unzoned, and again only when the link is rebuilt, a cell joins or leaves a zone in the
+ * section it leads to, or that section's chunk loads or unloads: a link to an unzoned cell in an
+ * unloaded chunk carries nothing, since its room may have left memory with the chunk. A zone's
+ * links to sources become a total conductance and a weighted temperature, and its links to the
+ * ground and an ambient with gas a total conductance to the ambient, whose temperature each step
+ * reads, so a change of temperature needs no resolution (ENV-017); links to an unzoned cell in a
+ * vacuum ambient radiate (HEAT-004); links between two zones become one conductance per pair, the
+ * mean of what each side found, so the pair is symmetric.
  *
  * <p><b>The step.</b> Each zone moves toward its reservoirs, then each pair exchanges, by the exact
  * exponential steps of {@link HeatMath}, so nothing overshoots (HEAT-006) and pairs conserve
@@ -83,7 +85,7 @@ final class Conduction implements MembershipListener {
     private final Map<Long, Set<Long>> leadInto = new HashMap<>();
 
     private final Set<Long> dirty = new HashSet<>();
-    /** Sections where cells joined or left a zone since the last resolution. */
+    /** Sections where cells joined or left a zone, or whose chunk loaded or unloaded, since the last resolution. */
     private final Set<Long> movedSections = new HashSet<>();
     /** The last key added to {@link #movedSections}: a zone's cells come a section at a time. */
     private long lastMoved;
@@ -170,6 +172,12 @@ final class Conduction implements MembershipListener {
      */
     void sectionDropped(long key) {
         changedSections.add(key);
+    }
+
+    /** The chunk of a section in the mirror loaded or unloaded this tick. */
+    void sectionLoadingChanged(long key) {
+        movedSections.add(key);
+        membershipChanged = true;
     }
 
     /** The zone pairs that exchanged heat in the last tick, {@code {a, b}} with a < b. */
@@ -574,9 +582,10 @@ final class Conduction implements MembershipListener {
         Map<Long, Integer> counts = new HashMap<>();
         Set<Long> sections = new HashSet<>();
         for (int k = 0; k < l.cells().length; k++) {
-            sections.add(SectionKeys.sectionOfBlockKey(naming.position(l.cells()[k])));
+            long section = SectionKeys.sectionOfBlockKey(naming.position(l.cells()[k]));
+            sections.add(section);
             Zone far = graph.zoneOf(l.cells()[k]);
-            if (far == z) {
+            if (far == z || (far == null && mirror.isUnloaded(section))) {
                 continue;
             }
             double ua = l.cellU()[k] * l.cellArea()[k];
@@ -632,8 +641,8 @@ final class Conduction implements MembershipListener {
         }
         long[] into = new long[sections.size()];
         i = 0;
-        for (long section : sections) {
-            into[i++] = section;
+        for (long key : sections) {
+            into[i++] = key;
         }
         return new Ends(l.sourceG(), l.sourceGT(), toAmbient, radU, radA, far, halfG, into);
     }

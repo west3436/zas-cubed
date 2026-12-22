@@ -792,12 +792,14 @@ public final class DimensionEngine {
         for (long chunk : batch.unloadedChunks()) {
             mirror.chunkUnloaded(chunk);
             classifier.chunkUnloaded(chunk);
+            mirror.keysIn(chunk).forEach(conduction::sectionLoadingChanged);
         }
         for (long section : batch.changedOutsideMirror()) {
             classifier.sectionChanged(section);
         }
         for (long chunk : batch.loadedChunks()) {
             mirror.chunkLoaded(chunk);
+            mirror.keysIn(chunk).forEach(conduction::sectionLoadingChanged);
             chunkArrived(chunk);
         }
         for (long section : batch.unavailableSections()) {

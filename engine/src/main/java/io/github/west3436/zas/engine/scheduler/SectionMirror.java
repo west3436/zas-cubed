@@ -2,9 +2,11 @@ package io.github.west3436.zas.engine.scheduler;
 
 import io.github.west3436.zas.engine.SectionKeys;
 import io.github.west3436.zas.engine.SectionSnapshot;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -244,13 +246,22 @@ public final class SectionMirror implements SectionLookup {
      * chunk finds it missing, asks for it, and learns it is unloaded from the next batch.
      */
     void chunkUnloaded(long chunk) {
-        for (long key : sections.keySet()) {
-            if (SectionKeys.chunkOf(key) == chunk) {
-                unloadedChunks.add(chunk);
-                distant = true;
-                return;
+        if (!keysIn(chunk).isEmpty()) {
+            unloadedChunks.add(chunk);
+            distant = true;
+        }
+    }
+
+    /** The mirrored sections of a chunk, lowest first. */
+    List<Long> keysIn(long chunk) {
+        List<Long> out = new ArrayList<>();
+        for (int y = minSectionY; y <= maxSectionY; y++) {
+            long key = SectionKeys.section(SectionKeys.chunkX(chunk), y, SectionKeys.chunkZ(chunk));
+            if (sections.containsKey(key)) {
+                out.add(key);
             }
         }
+        return out;
     }
 
     void unavailable(long section) {

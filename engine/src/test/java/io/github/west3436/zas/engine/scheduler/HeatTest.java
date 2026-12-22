@@ -496,6 +496,57 @@ class HeatTest {
         assertTrue(sim.zoneAt(14, Y, Z).temperature() < 399, "the wall conducts nothing any more");
     }
 
+    /**
+     * HEAT-011: the same with a third room, which the unloaded chunk's border cuts, keeping room b's section
+     * in memory. Its cells have no zone there, but that doesn't make them open air.
+     */
+    @Test
+    void heat_011_a_wall_into_an_unloaded_chunk_kept_for_another_zone_carries_no_heat() {
+        Sim sim = sim(Ambient.VACUUM, INSULATOR);
+        sim.world.set(14, Y, Z, AIR).set(15, Y, Z, SOLID).set(16, Y, Z, AIR);
+        sim.world.box(30, Y, Z, 33, Y, Z, AIR); // in chunks (1, 0) and (2, 0)
+        add(sim, 14, Y, Z, 30, 400);
+        add(sim, 16, Y, Z, 30, 400);
+        add(sim, 31, Y, Z, 30, 400);
+        sim.steps(3);
+        long chunk = SectionKeys.chunk(1, 0);
+        ChunkRecord saved = sim.unload(chunk);
+        sim.steps(20);
+        assertNull(sim.zoneAt(16, Y, Z), "room b is still in memory");
+        assertTrue(sim.engine.mirror().contains(SectionKeys.sectionOfBlock(16, Y, Z)), "its section wasn't kept");
+        assertEquals(400, sim.zoneAt(14, Y, Z).temperature(), 1e-3, "room a radiated through the wall");
+
+        sim.load(chunk, saved);
+        sim.steps(3);
+        heat(sim, 16, Y, Z, false, 1e5);
+        sim.steps(20);
+        assertTrue(sim.zoneAt(14, Y, Z).temperature() < 399, "the wall conducts nothing any more");
+    }
+
+    /**
+     * ENV-006, HEAT-011: a wall to the open air in an unloaded chunk whose section is kept carries nothing
+     * while the chunk is away, and conducts again once it is back, with no zone changing there.
+     */
+    @Test
+    void heat_011_a_wall_to_open_air_conducts_again_once_its_chunk_is_back() {
+        Sim sim = sim(Ambient.vacuum(250), INSULATOR);
+        sim.world.set(14, Y, Z, AIR).set(15, Y, Z, SOLID).set(16, Y, Z, AIR);
+        sim.world.box(30, Y, Z, 33, Y, Z, AIR);
+        add(sim, 14, Y, Z, 30, 400);
+        add(sim, 31, Y, Z, 30, 400);
+        sim.steps(3);
+        long chunk = SectionKeys.chunk(1, 0);
+        ChunkRecord saved = sim.unload(chunk);
+        sim.step();
+        double away = sim.zoneAt(14, Y, Z).temperature();
+        assertTrue(away < 400 - 1e-3, "the wall radiates");
+        sim.steps(20);
+        assertEquals(away, sim.zoneAt(14, Y, Z).temperature(), 1e-3, "it radiated while the chunk was away");
+        sim.load(chunk, saved);
+        sim.steps(20);
+        assertTrue(sim.zoneAt(14, Y, Z).temperature() < away - 1e-2, "it doesn't radiate any more");
+    }
+
     private static Ambient withTemperature(Ambient ambient, double temperature) {
         return new Ambient(ambient.partialPressures(), temperature);
     }
