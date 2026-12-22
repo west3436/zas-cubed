@@ -112,13 +112,18 @@ public abstract class AtmosDevice extends DeviceBlockEntity {
         atmosTick(level);
     }
 
-    /** A block changed in place, as when it is turned, may have moved the device's air point. */
+    /**
+     * A block changed in place, as when it is turned or fitted with something, may have moved the
+     * device's air point, and may offer other blocks something else: its capabilities are asked of its
+     * state, and the game only drops what others remember of them when the block entity comes or goes.
+     */
     @Override
     @SuppressWarnings("deprecation")
     public void setBlockState(BlockState state) {
         super.setBlockState(state);
         if (level instanceof ServerLevel server) {
             ZoneIndex.mark(server, this);
+            server.invalidateCapabilities(getBlockPos());
         }
     }
 

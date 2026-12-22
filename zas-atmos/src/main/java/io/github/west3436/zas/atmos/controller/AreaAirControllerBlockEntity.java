@@ -685,10 +685,12 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
         return thermostat;
     }
 
+    /** Sets its preset, and rates the air it read last by it; its danger level follows at its next step. */
     public void setPreset(ControllerPreset preset) {
         this.preset = preset;
-        values = new double[0];
-        ratings = new int[0];
+        boolean read = hasReading();
+        values = read ? preset.values(sample.mixture()) : new double[0];
+        ratings = read ? preset.rate(values) : new int[0];
         setChanged();
     }
 

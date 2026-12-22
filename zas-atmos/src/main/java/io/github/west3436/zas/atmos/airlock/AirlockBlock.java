@@ -361,6 +361,22 @@ public class AirlockBlock extends HorizontalDirectionalBlock implements EntityBl
     }
 
     @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean moved) {
+        super.onPlace(state, level, pos, oldState, moved);
+        if (!state.is(oldState.getBlock())) {
+            level.invalidateCapabilities(pos); // only the origin has a block entity to do it
+        }
+    }
+
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
+        super.onRemove(state, level, pos, newState, moved);
+        if (!state.is(newState.getBlock())) {
+            level.invalidateCapabilities(pos);
+        }
+    }
+
+    @Override
     protected BlockState rotate(BlockState state, Rotation rotation) {
         return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
     }

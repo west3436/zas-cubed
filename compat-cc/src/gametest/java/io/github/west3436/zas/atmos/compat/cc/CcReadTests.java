@@ -486,6 +486,15 @@ public final class CcReadTests {
         s.close((Double) readings.get("temperature").get("value"), Spot.T, "the room's temperature, K");
         h.assertTrue(readings.containsKey(Spot.O2.toString()), "no oxygen reading in " + readings.keySet());
 
+        // A changed bound or preset rates the air it read last at once, not at its next step.
+        p.setThreshold("pressure", "max1", Optional.of(95.0));
+        h.assertValueEqual(p.getReadings().get("pressure").get("danger"), 1, "the pressure's danger past a new bound");
+        s.close((Double) p.getReadings().get("pressure").get("value"), 101.325, "the room's pressure with a new bound");
+        p.loadPreset("vacuum");
+        h.assertValueEqual(p.getReadings().get("pressure").get("danger"), 2, "the pressure's danger under Vacuum");
+        p.loadPreset("human");
+        h.assertValueEqual(p.getReadings(), readings, "the readings with the first preset back");
+
         List<Map<String, Object>> parts = p.getParts();
         h.assertValueEqual(parts.size(), window.parts().size(), "its parts");
         h.assertTrue(!parts.isEmpty(), "the vent in its room isn't a part");

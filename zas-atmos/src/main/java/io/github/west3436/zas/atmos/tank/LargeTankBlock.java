@@ -205,6 +205,34 @@ public class LargeTankBlock extends Block implements EntityBlock, PipeConnector 
     }
 
     @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean moved) {
+        super.onPlace(state, level, pos, oldState, moved);
+        if (!state.is(oldState.getBlock())) {
+            capabilitiesChanged(state, level, pos);
+        }
+    }
+
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
+        super.onRemove(state, level, pos, newState, moved);
+        if (!state.is(newState.getBlock())) {
+            capabilitiesChanged(state, level, pos);
+        }
+    }
+
+    /**
+     * Tells the game that the tank's capabilities came or went at both halves. Either half stands for
+     * the tank, but only the lower one has a block entity, which is all the game watches by itself:
+     * without this a computer that looked at the upper half's place before the tank was whole would
+     * never look again.
+     */
+    private static void capabilitiesChanged(BlockState state, Level level, BlockPos pos) {
+        BlockPos lower = lower(state, pos);
+        level.invalidateCapabilities(lower);
+        level.invalidateCapabilities(lower.above());
+    }
+
+    @Override
     protected boolean hasAnalogOutputSignal(BlockState state) {
         return true;
     }
