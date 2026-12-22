@@ -18,6 +18,7 @@ import io.github.west3436.zas.engine.scheduler.FireIntent;
 import io.github.west3436.zas.environment.Ambients;
 import io.github.west3436.zas.fire.Burners;
 import io.github.west3436.zas.hotspot.FireIntents;
+import io.github.west3436.zas.hotspot.HotspotBlocks;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -495,7 +496,8 @@ public final class FireTests {
 
     /**
      * GEO-034: a tracked fire over a chunk that isn't at full status waits, and neither it nor a fire
-     * beside that chunk nor a fire intent in it pulls the chunk back up. A chunk two away from a held
+     * beside that chunk nor a fire intent in it or beside it pulls the chunk back up, nor does putting
+     * out a fire beside it, which still goes out. A chunk two away from a held
      * one is at ticket level 35: still there and still tracked, but not full. A ticket from reading
      * it through the level would make it 33. Once the chunks are full again, the fires burn.
      */
@@ -526,6 +528,8 @@ public final class FireTests {
         leaving.forEach(c -> chunks.removeRegionTicket(FULL, c, 0, c));
         List<FireIntent> place =
                 List.of(new FireIntent(FireIntent.Kind.PLACE, r.abs(4, 2, 2).asLong(), 0));
+        BlockPos edge = r.abs(32, 3, 2);
+        List<FireIntent> placeBeside = List.of(new FireIntent(FireIntent.Kind.PLACE, edge.asLong(), 0));
         h.startSequence()
                 .thenWaitUntil(() -> {
                     h.assertValueEqual(ticketLevel(chunks, middle), 34, "the middle chunk's ticket level");
@@ -536,6 +540,16 @@ public final class FireTests {
                     h.assertTrue(
                             Burners.burn(r.level, 10, p -> inArea(r, p, 31)).isEmpty(), "the east fire burned");
                     h.assertValueEqual(FireIntents.apply(r.level, place, c -> true, b -> false), 0, "fires placed");
+                    h.assertValueEqual(
+                            FireIntents.apply(r.level, placeBeside, c -> true, b -> false),
+                            0,
+                            "fires placed beside the middle chunk");
+                    r.level.setBlock(
+                            edge,
+                            HotspotBlocks.GAS_FIRE.get().defaultBlockState(),
+                            Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                    h.assertValueEqual(
+                            FireIntents.extinguish(r.level, edge, edge, c -> true, p -> {}), 1, "fires put out");
                     h.assertValueEqual(ticketLevel(chunks, middle), 34, "the middle chunk's level after burning");
                     h.assertValueEqual(ticketLevel(chunks, west), 35, "the west chunk's level after burning");
                     h.assertTrue(Burners.tracks(r.level, inWest), "the west fire counted as gone");

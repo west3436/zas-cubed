@@ -11,6 +11,7 @@ import io.github.west3436.zas.config.ZasServerConfig;
 import io.github.west3436.zas.engine.conservation.LedgerCategory;
 import io.github.west3436.zas.engine.scheduler.AtmosWorkers;
 import io.github.west3436.zas.engine.scheduler.SchedulerSettings;
+import io.github.west3436.zas.geometry.Geometries;
 import io.github.west3436.zas.persistence.HostedChunks;
 import java.util.Arrays;
 import java.util.Map;
@@ -317,10 +318,12 @@ public final class AtmosService {
 
     /**
      * Runs one whole atmos tick of a level now: applies a batch in flight, closes the next and
-     * applies it at once, waiting for the worker. For GameTests and commands, which need an atmos
-     * tick at a known moment. Server thread.
+     * applies it at once, waiting for the worker, and for the gas geometry if a {@code /reload} is
+     * rebuilding it. For GameTests and commands, which need an atmos tick at a known moment. Server
+     * thread.
      */
     public void tickNow(ServerLevel level) {
+        Geometries.awaitRebuild();
         DimensionAtmos d = dimensionFor(level);
         SchedulerSettings timing = ZasServerConfig.scheduler();
         if (d.isInFlight()) {
@@ -366,6 +369,17 @@ public final class AtmosService {
         }
         d.detach();
         return out;
+    }
+
+    /**
+     * Stops a level's atmosphere as its {@link LevelEvent.Unload} would, without unloading the level,
+     * for {@link #startForTest} to start again. For GameTests. Server thread.
+     */
+    public void unloadForTest(ServerLevel level) {
+        DimensionAtmos d = dimensions.remove(level.dimension());
+        if (d != null) {
+            d.shutdown("level unloaded");
+        }
     }
 
     /**

@@ -87,6 +87,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.LongConsumer;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
@@ -172,7 +173,12 @@ public final class DimensionAtmos {
     /** How many batches have closed: the number of the one in flight, if any. */
     private long closedBatches;
 
-    private final Map<Long, Pending> pending = new TreeMap<>();
+    /**
+     * What waits for each queued operation, by sequence number, or by a negative number of its own in a
+     * dimension with no engine.
+     */
+    private final Map<Long, Waiter<?>> waiting = new TreeMap<>();
+
     private long nextExcludedSeq = -1;
     private List<Long> excludedInFlight = List.of();
     private boolean excludedClosed;
@@ -237,6 +243,7 @@ public final class DimensionAtmos {
     private final List<CompletableFuture<ConservationReport>> checkRequests = new ArrayList<>();
     private final List<CompletableFuture<ConservationReport>> checksInFlight = new ArrayList<>();
 
+    /** A queued gas mutation. */
     private record Pending(
             CompletableFuture<MutationResult> future,
             boolean add,
@@ -246,15 +253,37 @@ public final class DimensionAtmos {
             Map<ResourceLocation, Double> wanted,
             SourceId source) {}
 
-    /** The futures of queued pins and unpins (API-017, API-050), by sequence number. */
-    private final Map<Long, CompletableFuture<PinResult>> pins = new TreeMap<>();
+    /**
+     * What waits for a queued operation, whatever its kind, and the three ways its future completes:
+     * its outcome is applied, the server stops first, or it fails.
+     *
+     * @param future the caller's
+     * @param answer what the operation's outcome says
+     * @param stopped what it says if the server stops before the operation is applied, or null if it is
+     *     cancelled then, its gas saved
+     * @param mutation the gas mutation it is, or null
+     */
+    private record Waiter<T>(
+            CompletableFuture<T> future, Function<OpOutcome, T> answer, Supplier<T> stopped, Pending mutation) {
+        void applied(OpOutcome o) {
+            future.complete(answer.apply(o));
+        }
 
-    private final Map<Long, CompletableFuture<Void>> unpins = new TreeMap<>();
+        void stop() {
+            if (stopped != null) {
+                future.complete(stopped.get());
+            } else {
+                fail(new CancellationException("server stopping; the gas is saved and added after the restart"));
+            }
+        }
 
-    /** The futures of queued heat mutations (API-013), by sequence number. */
-    private final Map<Long, CompletableFuture<HeatResult>> heats = new TreeMap<>();
-    /** Ignitions waiting for their atmos tick, by sequence number (FIRE-014). */
-    private final Map<Long, CompletableFuture<Ignited>> ignitions = new TreeMap<>();
+        void fail(Throwable why) {
+            future.completeExceptionally(why);
+        }
+    }
+
+    /** The gases an addition named that the registry lacks, each logged once (CORE-016). */
+    private final Set<ResourceLocation> unknownGases = new HashSet<>();
 
     private final IgnitionWhoomps whoomps = new IgnitionWhoomps();
     /**
@@ -266,6 +295,9 @@ public final class DimensionAtmos {
     private record Sprayed(BoundingBox box, long batch) {}
 
     // Moves (API-065, DATA-020).
+    /** The outcome of a step of a move whose engine went before the step was applied. */
+    private static final Relocation.Outcome MOVE_ENDED =
+            new Relocation.Outcome(0, Relocation.Status.ENDED, new long[0], new long[0], List.of(), 0, -1);
     /** What waits for each queued step of a move, by sequence number. */
     private final Map<Long, Consumer<Relocation.Outcome>> relocationWaiters = new TreeMap<>();
     /** The zones arriving here, by their number in {@link DimensionData}: kept until they arrive. */
@@ -274,7 +306,7 @@ public final class DimensionAtmos {
     private boolean arrivalsRead;
     /** The queued arrivals of the current engine: sequence number to arrival number. */
     private final Map<Long, Long> arrivalSeqs = new TreeMap<>();
-    /** What waits for each arrival, by its number: given the zone's id here, or 0. This session only. */
+    /** What waits for each arrival, by its number, as {@link #queueArrival} tells it. This session only. */
     private final Map<Long, LongConsumer> arrivalWaiters = new HashMap<>();
     /** Chunks zones are arriving in, with how many marks each has: they read as settling. Any thread. */
     private final Map<Long, Integer> arriving = new ConcurrentHashMap<>();
@@ -414,7 +446,13 @@ public final class DimensionAtmos {
 
     /** How many mutations wait for their atmos tick. */
     public int pendingMutations() {
-        return pending.size();
+        int n = 0;
+        for (Waiter<?> w : waiting.values()) {
+            if (w.mutation() != null) {
+                n++;
+            }
+        }
+        return n;
     }
 
     // ---- Mutations ----------------------------------------------------------------
@@ -458,17 +496,14 @@ public final class DimensionAtmos {
             double temperature,
             LedgerCategory category,
             boolean triggers) {
-        if (isFaulted()) {
-            p.future()
-                    .completeExceptionally(new IllegalStateException(
-                            "the atmosphere of " + dimension().location() + " is paused after an error"));
+        if (refused(p.future())) {
             return;
         }
         ensureEngine();
         DimensionPipeline pl = pipeline;
         if (pl == null) {
             long seq = nextExcludedSeq--;
-            pending.put(seq, p);
+            waiting.put(seq, waiter(p));
             excludedQueue.add(seq);
             return;
         }
@@ -477,6 +512,13 @@ public final class DimensionAtmos {
             int index = registry.indexOf(gas.toString());
             if (index >= 0) {
                 amounts[index] = n;
+            } else if (p.add() && n > 0 && unknownGases.add(gas)) {
+                AtmosPersistence.warnDroppedGas(
+                        dimension(),
+                        gas.toString(),
+                        n,
+                        "added at " + p.pos().toShortString() + " by " + p.source()
+                                + "; further additions of it aren't logged");
             }
         });
         long block = p.pos().asLong();
@@ -484,7 +526,30 @@ public final class DimensionAtmos {
         long seq = p.add()
                 ? pl.add(block, p.sub(), amounts, temperature, category, triggers, source)
                 : pl.remove(block, p.sub(), amounts, category, triggers, source);
-        pending.put(seq, p);
+        waiting.put(seq, waiter(p));
+    }
+
+    /** What waits for a gas mutation: at a stop an addition's gas is saved, and a removal moved nothing. */
+    private Waiter<MutationResult> waiter(Pending p) {
+        return new Waiter<>(
+                p.future(),
+                o -> new MutationResult(outcome(o.outcome()), parcel(o.moved(), o.temperature())),
+                p.add() ? null : () -> new MutationResult(MutationOutcome.PAUSED, GasParcel.EMPTY),
+                p);
+    }
+
+    /** Fails an operation's future if none can be queued, since the engine has failed or the dimension stopped. */
+    private boolean refused(CompletableFuture<?> future) {
+        if (!stopping && !isFaulted()) {
+            return false;
+        }
+        future.completeExceptionally(refusal());
+        return true;
+    }
+
+    private IllegalStateException refusal() {
+        return new IllegalStateException("the atmosphere of " + dimension().location()
+                + (stopping ? " has stopped" : " is paused after an error"));
     }
 
     /**
@@ -494,8 +559,7 @@ public final class DimensionAtmos {
      */
     CompletableFuture<PinResult> pin(BlockPos pos, int sub, SourceId owner) {
         CompletableFuture<PinResult> future = new CompletableFuture<>();
-        if (isFaulted()) {
-            future.completeExceptionally(faulted());
+        if (refused(future)) {
             return future;
         }
         ensureEngine();
@@ -505,15 +569,25 @@ public final class DimensionAtmos {
             future.complete(PinResult.none(PinOutcome.OPEN));
             return future;
         }
-        pins.put(pl.pin(pos.asLong(), sub, owner.toString()), future);
+        // At a stop, a pin not yet applied pinned nothing.
+        waiting.put(
+                pl.pin(pos.asLong(), sub, owner.toString()),
+                new Waiter<>(future, DimensionAtmos::pinResult, () -> PinResult.none(PinOutcome.UNRESOLVED), null));
         return future;
+    }
+
+    private static PinResult pinResult(OpOutcome o) {
+        return switch (o.outcome()) {
+            case ZONE -> PinResult.pinned(new ZoneId(o.zoneId()));
+            case AMBIENT -> PinResult.none(PinOutcome.OPEN);
+            case UNRESOLVED -> PinResult.none(PinOutcome.UNRESOLVED);
+        };
     }
 
     /** Queues the removal of an owner's pins from every zone of the dimension (API-017). */
     CompletableFuture<Void> unpin(SourceId owner) {
         CompletableFuture<Void> future = new CompletableFuture<>();
-        if (isFaulted()) {
-            future.completeExceptionally(faulted());
+        if (refused(future)) {
             return future;
         }
         ensureEngine();
@@ -523,7 +597,8 @@ public final class DimensionAtmos {
             future.complete(null);
             return future;
         }
-        unpins.put(pl.unpin(owner.toString()), future);
+        // At a stop it is done once the zones load, since its owner is recorded as released (API-017).
+        waiting.put(pl.unpin(owner.toString()), new Waiter<>(future, o -> null, () -> null, null));
         return future;
     }
 
@@ -542,8 +617,7 @@ public final class DimensionAtmos {
     CompletableFuture<HeatResult> heat(
             BlockPos pos, int sub, boolean add, double joules, SourceId source, boolean triggers) {
         CompletableFuture<HeatResult> future = new CompletableFuture<>();
-        if (isFaulted()) {
-            future.completeExceptionally(faulted());
+        if (refused(future)) {
             return future;
         }
         ensureEngine();
@@ -556,8 +630,21 @@ public final class DimensionAtmos {
             return future;
         }
         long seq = pl.heat(pos.asLong(), sub, add, joules, triggers, source.toString());
-        heats.put(seq, future);
+        // Heat isn't saved (API-013): at a stop, a heat mutation not yet applied moved nothing.
+        waiting.put(
+                seq,
+                new Waiter<>(
+                        future,
+                        DimensionAtmos::heatResult,
+                        () -> new HeatResult(MutationOutcome.PAUSED, 0, Double.NaN),
+                        null));
         return future;
+    }
+
+    private static HeatResult heatResult(OpOutcome o) {
+        // A paused region with no zone has no temperature to report.
+        boolean known = o.outcome() != OpOutcome.Outcome.UNRESOLVED || o.zoneId() != 0;
+        return new HeatResult(outcome(o.outcome()), o.energy(), known ? o.temperature() : Double.NaN);
     }
 
     /**
@@ -567,8 +654,7 @@ public final class DimensionAtmos {
      */
     public CompletableFuture<Ignited> ignite(BlockPos pos, SourceId source) {
         CompletableFuture<Ignited> future = new CompletableFuture<>();
-        if (isFaulted()) {
-            future.completeExceptionally(faulted());
+        if (refused(future)) {
             return future;
         }
         ensureEngine();
@@ -577,7 +663,14 @@ public final class DimensionAtmos {
             future.complete(Ignited.OPEN);
             return future;
         }
-        ignitions.put(pl.ignite(pos.asLong(), source.toString()), future);
+        // Nor is an ignition saved: at a stop, one not yet applied lit nothing.
+        waiting.put(
+                pl.ignite(pos.asLong(), source.toString()),
+                new Waiter<>(
+                        future,
+                        DimensionAtmos::ignited,
+                        () -> new Ignited(OpOutcome.IgnitionStatus.PAUSED, null, 0),
+                        null));
         return future;
     }
 
@@ -590,8 +683,7 @@ public final class DimensionAtmos {
      */
     public CompletableFuture<MutationResult> reset(BlockPos pos, int sub, SourceId source) {
         CompletableFuture<MutationResult> future = new CompletableFuture<>();
-        if (isFaulted()) {
-            future.completeExceptionally(faulted());
+        if (refused(future)) {
             return future;
         }
         ensureEngine();
@@ -601,7 +693,7 @@ public final class DimensionAtmos {
             return future;
         }
         Pending p = new Pending(future, false, pos.immutable(), sub, GasParcel.EMPTY, Map.of(), source);
-        pending.put(pl.reset(pos.asLong(), sub, source.toString()), p);
+        waiting.put(pl.reset(pos.asLong(), sub, source.toString()), waiter(p));
         return future;
     }
 
@@ -615,17 +707,13 @@ public final class DimensionAtmos {
         if (isInFlight()) {
             extinguished.add(new Sprayed(BoundingBox.fromCorners(from, to), closedBatches));
         }
-        return FireIntents.extinguish(level, from, to, block -> {});
+        return FireIntents.extinguish(level, from, to, this::isChunkLoaded, block -> {});
     }
 
     /** The hotspots of the last applied atmos tick; none while the dimension has no engine. Any thread (API-055). */
     public HotspotTable hotspots() {
         DimensionPipeline p = pipeline;
         return p == null ? HotspotTable.EMPTY : p.hotspots();
-    }
-
-    private IllegalStateException faulted() {
-        return new IllegalStateException("the atmosphere of " + dimension().location() + " is paused after an error");
     }
 
     // ---- Lifecycle ------------------------------------------------------------------
@@ -786,11 +874,11 @@ public final class DimensionAtmos {
      * Queues the start of a move, with what waits for its outcome; or returns -1 if the dimension has
      * no engine, as an excluded one, in which case nothing is queued and there are no zones to carry.
      *
-     * @throws IllegalStateException if the dimension's atmosphere has failed
+     * @throws IllegalStateException if the dimension's atmosphere has failed or stopped
      */
     long beginRelocation(long ticket, BoundingBox box, int maxCells, Consumer<Relocation.Outcome> then) {
-        if (isFaulted()) {
-            throw faulted();
+        if (stopping || isFaulted()) {
+            throw refusal();
         }
         ensureEngine();
         DimensionPipeline pl = pipeline;
@@ -805,22 +893,30 @@ public final class DimensionAtmos {
         return seq;
     }
 
-    /** Queues the end of a move; -1 if the dimension has no engine. */
+    /** Queues the end of a move; -1 if the dimension has no engine. An engine that failed ended its moves. */
     long completeRelocation(long ticket, Relocation.Transform transform, Consumer<Relocation.Outcome> then) {
         DimensionPipeline pl = pipeline;
         if (pl == null) {
             return -1;
+        }
+        if (isFaulted()) {
+            then.accept(MOVE_ENDED);
+            return 0;
         }
         long seq = pl.completeRelocation(ticket, transform);
         relocationWaiters.put(seq, then);
         return seq;
     }
 
-    /** Queues the cancelling of a move; -1 if the dimension has no engine. */
+    /** Queues the cancelling of a move, as {@link #completeRelocation} queues its end. */
     long cancelRelocation(long ticket, Consumer<Relocation.Outcome> then) {
         DimensionPipeline pl = pipeline;
         if (pl == null) {
             return -1;
+        }
+        if (isFaulted()) {
+            then.accept(MOVE_ENDED);
+            return 0;
         }
         long seq = pl.cancelRelocation(ticket);
         relocationWaiters.put(seq, then);
@@ -857,6 +953,7 @@ public final class DimensionAtmos {
      * so a save in between holds it, and its chunks read as settling. {@code then} gets its id here
      * once it has, or 0 if none of its cells could be had and its gas was added as gas is. In a
      * dimension excluded from simulation its gas joins the open air at once, and {@code then} gets 0.
+     * In one that has stopped or failed {@code then} gets -1: the zone arrives when it starts again.
      */
     void queueArrival(PendingArrival arrival, LongConsumer then) {
         if (Ambients.isExcluded(level.dimension())) {
@@ -868,8 +965,12 @@ public final class DimensionAtmos {
         PendingArrival a = arrival.withKey(data.nextArrivalKey());
         data.putArrival(a.key(), a.toTag());
         arrivals.put(a.key(), a);
-        arrivalWaiters.put(a.key(), then);
         expectArrival(a.chunks());
+        if (stopping || isFaulted()) {
+            then.accept(-1);
+            return;
+        }
+        arrivalWaiters.put(a.key(), then);
         ensureEngine();
         if (pipeline != null && !arrivalSeqs.containsValue(a.key())) {
             submitArrival(a);
@@ -904,6 +1005,13 @@ public final class DimensionAtmos {
             int index = registry.indexOf(gas);
             if (index >= 0) {
                 moles[index] = n;
+            } else if (n > 0) {
+                AtmosPersistence.warnDroppedGas(
+                        dimension(),
+                        gas,
+                        n,
+                        "held by a zone moved by " + a.mover() + ", arriving at "
+                                + BlockPos.of(a.blocks()[0]).toShortString());
             }
         });
         long seq = pipeline.arrive(
@@ -918,6 +1026,16 @@ public final class DimensionAtmos {
         for (PendingArrival a : arrivals.values()) {
             submitArrival(a);
         }
+    }
+
+    /** Drops every arrival, as the zones here are dropped. */
+    private void dropArrivals() {
+        for (PendingArrival a : arrivals.values()) {
+            DimensionData.of(level).removeArrival(a.key());
+            arrived(a.chunks());
+        }
+        arrivals.clear();
+        arrivalSeqs.clear();
     }
 
     /** What the result being applied did to moves: departures, arrivals and the rest. */
@@ -966,7 +1084,7 @@ public final class DimensionAtmos {
     }
 
     /**
-     * Ends what waits for this engine's steps of moves, as after a rebuild or a stop: they never
+     * Takes what waits for this engine's steps of moves, as after a rebuild or a stop: they never
      * apply. Arrivals stay, to be queued again.
      */
     private List<Consumer<Relocation.Outcome>> takeRelocationWaiters() {
@@ -1055,6 +1173,9 @@ public final class DimensionAtmos {
      * changed ({@link #rebuild}).
      */
     private void ensureEngine() {
+        if (stopping) {
+            return;
+        }
         boolean excluded = Ambients.isExcluded(level.dimension());
         if (excluded) {
             if (pipeline != null) {
@@ -1122,84 +1243,27 @@ public final class DimensionAtmos {
         for (Map.Entry<Long, byte[]> e : records.entrySet()) {
             deliver(e.getKey(), e.getValue());
         }
-        Map<Long, Pending> moved = new TreeMap<>();
-        Map<Long, CompletableFuture<PinResult>> movedPins = new TreeMap<>();
-        Map<Long, CompletableFuture<Void>> movedUnpins = new TreeMap<>();
-        Map<Long, CompletableFuture<HeatResult>> movedHeats = new TreeMap<>();
-        Map<Long, CompletableFuture<Ignited>> movedIgnitions = new TreeMap<>();
+        Map<Long, Waiter<?>> moved = new TreeMap<>();
         for (GasOp op : carried) {
-            Pending p = pending.remove(op.seq());
-            CompletableFuture<PinResult> pin = pins.remove(op.seq());
-            CompletableFuture<Void> unpin = unpins.remove(op.seq());
-            CompletableFuture<HeatResult> heat = heats.remove(op.seq());
-            CompletableFuture<Ignited> ignition = ignitions.remove(op.seq());
+            Waiter<?> w = waiting.remove(op.seq());
             // Its future failed with a fault, so it isn't run again. An addition is: its gas has
             // left the caller whether or not anyone still waits for the result.
-            if (op.kind() != GasOp.Kind.ADD
-                    && p == null
-                    && pin == null
-                    && unpin == null
-                    && heat == null
-                    && ignition == null) {
+            if (op.kind() != GasOp.Kind.ADD && w == null) {
                 continue;
             }
             long seq = pipeline.resubmit(remap(op, oldRegistry));
-            if (ignition != null) {
-                movedIgnitions.put(seq, ignition);
-            }
-            if (heat != null) {
-                movedHeats.put(seq, heat);
-            }
-            if (p != null) {
-                moved.put(seq, p);
-            }
-            if (pin != null) {
-                movedPins.put(seq, pin);
-            }
-            if (unpin != null) {
-                movedUnpins.put(seq, unpin);
+            if (w != null) {
+                moved.put(seq, w);
             }
         }
-        for (CompletableFuture<PinResult> f : pins.values()) {
-            f.completeExceptionally(new CancellationException("the gas geometry changed"));
-        }
-        for (CompletableFuture<Void> f : unpins.values()) {
-            f.completeExceptionally(new CancellationException("the gas geometry changed"));
-        }
-        for (CompletableFuture<HeatResult> f : heats.values()) {
-            f.completeExceptionally(new CancellationException("the gas geometry changed"));
-        }
-        for (CompletableFuture<Ignited> f : ignitions.values()) {
-            f.completeExceptionally(new CancellationException("the gas geometry changed"));
-        }
-        pins.clear();
-        unpins.clear();
-        heats.clear();
-        ignitions.clear();
-        pins.putAll(movedPins);
-        unpins.putAll(movedUnpins);
-        heats.putAll(movedHeats);
-        ignitions.putAll(movedIgnitions);
         // Anything left under the old engine's numbers has no operation to complete it.
-        List<Pending> orphans = new ArrayList<>();
-        pending.entrySet().removeIf(e -> {
-            if (e.getKey() > 0) {
-                orphans.add(e.getValue());
-                return true;
-            }
-            return false;
-        });
-        pending.putAll(moved);
-        for (Pending p : orphans) {
-            p.future().completeExceptionally(new CancellationException("the gas geometry changed"));
-        }
+        List<Waiter<?>> orphans = new ArrayList<>();
+        waiting.entrySet().removeIf(e -> e.getKey() > 0 && orphans.add(e.getValue()));
+        waiting.putAll(moved);
+        orphans.forEach(w -> w.fail(new CancellationException("the gas geometry changed")));
         // The steps of moves the old engine had are gone with it: its tickets are over, and their
         // zones are in the records it handed over. Arrivals were queued again with create().
-        Relocation.Outcome ended =
-                new Relocation.Outcome(0, Relocation.Status.ENDED, new long[0], new long[0], List.of(), 0, -1);
-        for (Consumer<Relocation.Outcome> then : moves) {
-            then.accept(ended);
-        }
+        moves.forEach(then -> then.accept(MOVE_ENDED));
     }
 
     /**
@@ -1298,6 +1362,9 @@ public final class DimensionAtmos {
                 level.getSeed() ^ (long) dimension().location().toString().hashCode() * 0x9E3779B97F4A7C15L);
         DimensionData data = DimensionData.of(level);
         engine.reserveZoneIds(data.nextZoneId());
+        if (data.reserveZoneIds() && !level.noSave) {
+            level.getDataStorage().save(); // before a chunk saves an id past the last ones written
+        }
         DimensionPause paused = data.pause();
         if (paused != null) {
             LOGGER.warn(
@@ -1326,14 +1393,16 @@ public final class DimensionAtmos {
         }
     }
 
-    /** Drops the engine, failing the mutations still waiting on it. */
+    /** Drops the engine and its zones, those arriving too, failing the operations still waiting on it. */
     private void retire(String why) {
         DimensionPipeline p = pipeline;
         if (p != null) {
             p.scheduler().abandon(); // never wait for the worker; its results are discarded
         }
         pipeline = null;
-        failAll(new CancellationException(why));
+        dropArrivals();
+        CancellationException failure = new CancellationException(why);
+        endWaiting(w -> w.fail(failure), failure, 0);
     }
 
     /** The API's event for a change to a zone (API-030). */
@@ -1501,13 +1570,23 @@ public final class DimensionAtmos {
 
     // ---- Close and apply ----------------------------------------------------------------
 
-    /** Closes a batch at game tick {@code gameTick} (architecture §3.2). */
+    /**
+     * Closes a batch at game tick {@code gameTick} (architecture §3.2).
+     *
+     * <p>While a {@code /reload} rebuilds the gas geometry, a dimension with an engine closes none: a
+     * section copied now would wait for the new table, on the server thread, and hold ids of its
+     * palette, which this engine doesn't have. Nothing is lost by it: the operations, triggers and
+     * changed blocks stay queued for the first batch after, whose engine has the new table.
+     */
     void close(long gameTick, SchedulerSettings timing, BooleanSupplier overBudget) {
         if (stopping) {
             return;
         }
         if (isInFlight()) {
             apply();
+        }
+        if (pipeline != null && Geometries.rebuilding()) {
+            return;
         }
         long start = System.nanoTime();
         // Every dimension, even one with no engine: an excluded one keeps its ambient (ENV-018).
@@ -1518,11 +1597,12 @@ public final class DimensionAtmos {
         closedBatches++;
         // Taken every batch, so triggers in an excluded or faulted dimension don't pile up.
         List<ChangeTracker.Trigger> triggers = ChangeTracker.drainTriggers(level);
-        if (p == null) {
+        if (p == null || !excludedQueue.isEmpty()) { // or it was excluded until now
             excludedInFlight = List.copyOf(excludedQueue);
             excludedQueue.clear();
             excludedClosed = true;
-        } else if (!p.scheduler().isFaulted()) {
+        }
+        if (p != null && !p.scheduler().isFaulted()) {
             queueTriggers(p, triggers);
             EngineSettings settings = settings(timing);
             if (!checkRequests.isEmpty()) {
@@ -1588,9 +1668,9 @@ public final class DimensionAtmos {
         if (excludedClosed) {
             excludedClosed = false;
             for (long seq : excludedInFlight) {
-                Pending p = pending.remove(seq);
-                if (p != null) {
-                    completeInOpenAir(p);
+                Waiter<?> w = waiting.remove(seq);
+                if (w != null) {
+                    completeInOpenAir(w.mutation());
                 }
             }
             excludedInFlight = List.of();
@@ -1670,43 +1750,15 @@ public final class DimensionAtmos {
                             : new FireExtinguishedEvent(level, zone, at));
         }
         for (OpenAirEvent e : a.events()) {
-            Pending p = pending.get(e.seq());
-            SourceId source = p != null ? p.source() : SourceId.of("zas", "unknown");
+            Waiter<?> w = waiting.get(e.seq());
+            SourceId source = w != null && w.mutation() != null ? w.mutation().source() : SourceId.of("zas", "unknown");
             ApiEvents.post(new OpenAirGasEvent(
                     level, BlockPos.of(e.block()), e.added(), parcel(e.moles(), e.temperature()), source));
         }
         for (OpOutcome o : a.outcomes()) {
-            Pending p = pending.remove(o.seq());
-            if (p != null) {
-                p.future().complete(new MutationResult(outcome(o.outcome()), parcel(o.moved(), o.temperature())));
-                continue;
-            }
-            CompletableFuture<PinResult> pin = pins.remove(o.seq());
-            if (pin != null) {
-                pin.complete(
-                        switch (o.outcome()) {
-                            case ZONE -> PinResult.pinned(new ZoneId(o.zoneId()));
-                            case AMBIENT -> PinResult.none(PinOutcome.OPEN);
-                            case UNRESOLVED -> PinResult.none(PinOutcome.UNRESOLVED);
-                        });
-                continue;
-            }
-            CompletableFuture<Void> unpin = unpins.remove(o.seq());
-            if (unpin != null) {
-                unpin.complete(null);
-                continue;
-            }
-            CompletableFuture<Ignited> ignition = ignitions.remove(o.seq());
-            if (ignition != null) {
-                OpOutcome.Ignition i = o.ignition();
-                ignition.complete(i == null ? Ignited.OPEN : ignited(i, o.zoneId()));
-                continue;
-            }
-            CompletableFuture<HeatResult> heat = heats.remove(o.seq());
-            if (heat != null) {
-                // A paused region with no zone has no temperature to report.
-                boolean known = o.outcome() != OpOutcome.Outcome.UNRESOLVED || o.zoneId() != 0;
-                heat.complete(new HeatResult(outcome(o.outcome()), o.energy(), known ? o.temperature() : Double.NaN));
+            Waiter<?> w = waiting.remove(o.seq());
+            if (w != null) {
+                w.applied(o);
             }
         }
         return true;
@@ -1728,9 +1780,13 @@ public final class DimensionAtmos {
         }
     }
 
-    private static Ignited ignited(OpOutcome.Ignition i, long zoneId) {
+    private static Ignited ignited(OpOutcome o) {
+        OpOutcome.Ignition i = o.ignition();
+        if (i == null) {
+            return Ignited.OPEN;
+        }
         boolean at = i.status() == OpOutcome.IgnitionStatus.IGNITED || i.status() == OpOutcome.IgnitionStatus.BURNING;
-        return new Ignited(i.status(), at ? BlockPos.of(i.block()) : null, zoneId);
+        return new Ignited(i.status(), at ? BlockPos.of(i.block()) : null, o.zoneId());
     }
 
     private void completeChecks(ConservationReport report) {
@@ -1789,6 +1845,7 @@ public final class DimensionAtmos {
      * worker, and fails the waiting mutations.
      */
     void shutdown(String why) {
+        stopping = true;
         DimensionPipeline p = pipeline;
         pipeline = null;
         if (p != null) {
@@ -1827,6 +1884,7 @@ public final class DimensionAtmos {
                                     new ChunkRecord(ChunkRecordCodec.LEVEL_WIDE, List.of(), new long[0], unassigned),
                                     registry));
             data.raiseNextZoneId(p.nextZoneId());
+            data.releaseZoneIds();
             for (long chunk : p.published().chunks()) {
                 markUnsaved(chunk);
             }
@@ -1834,77 +1892,40 @@ public final class DimensionAtmos {
                 markUnsaved(SectionKeys.chunkOfBlockKey(block));
             }
         }
-        List<CompletableFuture<ConservationReport>> checks = new ArrayList<>(checkRequests);
-        checks.addAll(checksInFlight);
-        checkRequests.clear();
-        checksInFlight.clear();
-        for (CompletableFuture<ConservationReport> f : checks) {
-            f.completeExceptionally(new CancellationException("server stopping"));
-        }
-        List<Pending> all = new ArrayList<>(pending.values());
-        pending.clear();
-        excludedQueue.clear();
-        excludedInFlight = List.of();
-        excludedClosed = false;
-        for (Pending w : all) {
-            if (w.add()) {
-                w.future()
-                        .completeExceptionally(new CancellationException(
-                                "server stopping; the gas is saved and added after the restart"));
-            } else {
-                w.future().complete(new MutationResult(MutationOutcome.PAUSED, GasParcel.EMPTY));
-            }
-        }
-        // A pin not yet applied pinned nothing; an unpin is done once the zones load, since its
-        // owner is recorded as released (API-017).
-        List<CompletableFuture<PinResult>> waitingPins = new ArrayList<>(pins.values());
-        List<CompletableFuture<Void>> waitingUnpins = new ArrayList<>(unpins.values());
-        pins.clear();
-        unpins.clear();
-        waitingPins.forEach(f -> f.complete(PinResult.none(PinOutcome.UNRESOLVED)));
-        waitingUnpins.forEach(f -> f.complete(null));
-        // A step of a move not yet applied didn't happen; the zones are saved where they are, and
-        // arrivals with the dimension (API-065, DATA-020).
-        Relocation.Outcome ended =
-                new Relocation.Outcome(0, Relocation.Status.ENDED, new long[0], new long[0], List.of(), 0, -1);
-        takeRelocationWaiters().forEach(then -> then.accept(ended));
-        List<LongConsumer> arriving = new ArrayList<>(arrivalWaiters.values());
-        arrivalWaiters.clear();
-        arriving.forEach(then -> then.accept(-1)); // they arrive after the restart
-        // Heat isn't saved (API-013): a heat mutation not yet applied moved nothing.
-        List<CompletableFuture<HeatResult>> waitingHeats = new ArrayList<>(heats.values());
-        heats.clear();
-        waitingHeats.forEach(f -> f.complete(new HeatResult(MutationOutcome.PAUSED, 0, Double.NaN)));
+        endWaiting(Waiter::stop, new CancellationException("server stopping"), -1);
     }
 
-    /** Fails every waiting mutation and invariant check. */
+    /** Fails every waiting operation and invariant check. Arrivals are kept for the next engine. */
     void failAll(Throwable why) {
+        endWaiting(w -> w.fail(why), why, -1);
+    }
+
+    /**
+     * Ends everything that waits on this dimension, the one way for a stop, a level unload, an exclusion
+     * and a fault. All of it is taken first, so what a caller queues on hearing of it isn't ended twice.
+     * A step of a move not yet applied didn't happen: its zones are saved, or dropped, where they are.
+     *
+     * @param end ends a queued operation
+     * @param why what fails an invariant check
+     * @param arrival what the arrivals' callers hear, as {@link #queueArrival} says: -1 if the zones are
+     *     kept and arrive later (DATA-020), 0 if they are gone
+     */
+    private void endWaiting(Consumer<Waiter<?>> end, Throwable why, long arrival) {
         List<CompletableFuture<ConservationReport>> checks = new ArrayList<>(checkRequests);
         checks.addAll(checksInFlight);
+        List<Waiter<?>> operations = new ArrayList<>(waiting.values());
+        List<Consumer<Relocation.Outcome>> moves = takeRelocationWaiters();
+        List<LongConsumer> arrivalsWaiting = new ArrayList<>(arrivalWaiters.values());
         checkRequests.clear();
         checksInFlight.clear();
-        for (CompletableFuture<ConservationReport> f : checks) {
-            f.completeExceptionally(why);
-        }
-        List<Pending> all = new ArrayList<>(pending.values());
-        pending.clear();
+        waiting.clear();
         excludedQueue.clear();
         excludedInFlight = List.of();
         excludedClosed = false;
-        for (Pending p : all) {
-            p.future().completeExceptionally(why);
-        }
-        List<CompletableFuture<?>> waiting = new ArrayList<>(pins.values());
-        waiting.addAll(unpins.values());
-        waiting.addAll(heats.values());
-        waiting.addAll(ignitions.values());
-        pins.clear();
-        unpins.clear();
-        heats.clear();
-        ignitions.clear();
-        waiting.forEach(f -> f.completeExceptionally(why));
-        Relocation.Outcome ended =
-                new Relocation.Outcome(0, Relocation.Status.ENDED, new long[0], new long[0], List.of(), 0, -1);
-        takeRelocationWaiters().forEach(then -> then.accept(ended));
+        arrivalWaiters.clear();
+        checks.forEach(f -> f.completeExceptionally(why));
+        operations.forEach(end);
+        moves.forEach(then -> then.accept(MOVE_ENDED));
+        arrivalsWaiting.forEach(then -> then.accept(arrival));
     }
 }
