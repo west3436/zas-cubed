@@ -4,6 +4,8 @@ import io.github.west3436.ss13.compat.Adapters;
 import io.github.west3436.ss13.compat.Adapters.Row;
 import java.util.ArrayList;
 import java.util.List;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
 
 /**
  * ZAS³'s adapters for other mods (COMPAT-002, SPACE-003, MEK-001, NFR-022): its table of them,
@@ -11,10 +13,9 @@ import java.util.List;
  *
  * <p>An adapter is code that names another mod's classes, so it may only be loaded when that mod
  * is installed, in a version the adapter was written for. Each has a {@link Row} below, and {@code
- * ZasMod} hands the table to the loader ({@link Adapters#load(net.neoforged.bus.api.IEventBus,
- * net.neoforged.fml.ModContainer)}) last in its constructor: a target that isn't installed loads
- * nothing and logs nothing above debug, a version outside the row's range leaves the adapter off
- * with one warning, and otherwise the entry class's {@code public static void init(IEventBus modBus,
+ * ZasMod} hands the table to the loader ({@link #load}) last in its constructor: a target that
+ * isn't installed loads nothing and logs nothing above debug, a version outside the row's range
+ * leaves the adapter off with one warning, and otherwise the entry class's {@code public static void init(IEventBus modBus,
  * ModContainer container)} is called with {@code zas}'s mod bus and container. An entry class that
  * can't be loaded, or whose {@code init} throws, is logged once and that adapter is off (NFR-013).
  * What it had already registered stays registered, so an {@code init} should do anything that can
@@ -30,8 +31,15 @@ public final class ZasAdapters {
 
     private ZasAdapters() {}
 
+    /** Starts the adapters whose targets are installed, and says if one's hooks no longer fit. */
+    public static void load(IEventBus modBus, ModContainer container) {
+        ADAPTERS.load(modBus, container);
+        AdapterHooks.warn();
+    }
+
     /**
-     * The rows. An adapter adds one line here, and nothing else in {@code zas} names it.
+     * The rows. An adapter adds one line here, and nothing else in {@code zas} names it, but for what
+     * its mixins need of the target, if it has any ({@link AdapterHooks}).
      *
      * <p>A row is the target's mod id, the versions of it the adapter supports (written as in {@code
      * neoforge.mods.toml}; see {@link io.github.west3436.ss13.compat.VersionGate}) and the full name
