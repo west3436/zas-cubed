@@ -20,13 +20,41 @@ on:
       - "settings.gradle"
       - "gradle.properties"
       - ".github/workflows/compat-adapters.yml"
+      - "scripts/adapter_dependencies.py"
 
 permissions:
   contents: read
 
 jobs:
+  # Downloads what every row needs into the Gradle user home and saves it, so
+  # that the rows find it all in the cache. Without it they share the cache of
+  # whichever row ended first, and 20 of them at a time ask Maven Central for the
+  # rest, which it refuses (HTTP 429). Only on main, the one branch that saves
+  # caches: a PR's rows restore main's and download only what the PR changes.
+  #
+  # The job's id is the one the shared workflow gives the rows' job: setup-gradle
+  # names a cache after the workflow and the job, so this one saves theirs.
+  gametests:
+    name: Dependencies
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Prepare each row's run
+        timeout-minutes: 30
+        run: python3 scripts/adapter_dependencies.py
+
   adapter:
     name: ${{ matrix.adapter }}
+    needs: gametests
+    # Also when that job was left out, or failed: a row then downloads what it
+    # lacks itself, and says which adapter is broken.
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
