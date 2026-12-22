@@ -12,6 +12,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.west3436.zas.engine.Ambient;
 import io.github.west3436.zas.engine.SectionKeys;
 import io.github.west3436.zas.engine.conservation.ConservationReport;
+import io.github.west3436.zas.engine.conservation.LedgerCategory;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -224,6 +228,170 @@ class PausedZonesTest {
         sim.steps(3);
         assertTrue(sim.engine.mirror().isChunkUnloaded(WEST), "the chunk counts as loaded");
         assertTrue(sim.zoneAt(1, 69, 9).paused(), "the zone with cells in the chunk isn't paused");
+    }
+
+    /**
+     * A, x 4 to 10 in the west chunk, breached at x 11 into B, x 12 to 19 and unzoned, which is long and
+     * runs into the unloaded east chunks: A is paused at the breach (GEO-026). Their ceiling is at the
+     * bottom of a section neither has cells in.
+     */
+    private static Sim heldBreach() {
+        Sim sim = new Sim(Ambient.VACUUM).withoutHeat();
+        sim.world.room(4, 77, 1, 10, 79, 3);
+        sim.world.room(12, 77, 1, 19, 79, 40);
+        sim.add(5, 78, 2, 30, 0);
+        sim.step();
+        for (int z = 0; z < 3; z++) {
+            sim.unload(SectionKeys.chunk(1, z));
+        }
+        sim.step();
+        sim.world.set(11, 78, 2, TestWorld.AIR);
+        sim.steps(6);
+        assertTrue(sim.zoneAt(5, 78, 2).paused(), "the zone didn't pause at the breach");
+        return sim;
+    }
+
+    /** Nothing can change what a held breach's fill finds until a chunk loads, so none runs (GEO-026). */
+    @Test
+    void geo_026_a_held_breach_is_left_alone_until_its_chunks_load() {
+        Sim sim = heldBreach();
+        List<Long> fills = new ArrayList<>();
+        sim.engine.classifier().onFill(fills::add);
+        int captures = sim.world.captures;
+        double gas = sim.zoneAt(5, 78, 2).moles(N2);
+        sim.steps(20);
+        assertEquals(List.of(), fills, "fills while nothing changed");
+        assertEquals(captures, sim.world.captures, "sections captured while nothing changed");
+        sim.world.set(200, 64, 200, TestWorld.SOLID); // nowhere near
+        sim.steps(2);
+        assertEquals(List.of(), fills, "fills for a change elsewhere");
+        assertTrue(sim.zoneAt(5, 78, 2).paused());
+
+        for (int z = 0; z < 3; z++) {
+            sim.load(SectionKeys.chunk(1, z), null);
+        }
+        sim.steps(4);
+        ZoneView joined = sim.zoneAt(5, 78, 2);
+        assertFalse(joined.paused(), "the zone didn't resume");
+        assertEquals(63 + 1 + 8 * 3 * 40, joined.cellCount(), "the room beyond didn't join");
+        assertEquals(gas, joined.moles(N2), EPS);
+    }
+
+    /** A wall across the region, far from the zone, leaves a pocket that joins it with no chunk loading. */
+    @Test
+    void geo_026_a_held_breach_walled_off_from_its_unloaded_chunk_resolves() {
+        Sim sim = heldBreach();
+        double gas = sim.zoneAt(5, 78, 2).moles(N2);
+        sim.world.box(15, 77, 1, 15, 79, 40, TestWorld.SOLID);
+        sim.steps(3);
+        ZoneView joined = sim.zoneAt(5, 78, 2);
+        assertFalse(joined.paused(), "the zone didn't resume");
+        assertEquals(63 + 1 + 3 * 3 * 40, joined.cellCount(), "the pocket didn't join");
+        assertEquals(gas, joined.moles(N2), EPS);
+    }
+
+    /** A hole in the region's ceiling, in a section the fill never reached, lets the zone vent (GEO-025). */
+    @Test
+    void geo_026_a_held_breach_opened_to_the_sky_vents() {
+        Sim sim = heldBreach();
+        double gas = sim.zoneAt(5, 78, 2).moles(N2);
+        sim.world.set(13, 80, 38, TestWorld.AIR);
+        sim.steps(20);
+        ZoneView venting = sim.zoneAt(5, 78, 2);
+        assertFalse(venting.paused(), "the zone didn't resume");
+        assertTrue(venting.breached());
+        assertTrue(venting.moles(N2) < gas, "it doesn't vent");
+    }
+
+    /**
+     * A zone whose chunks have unloaded stays in memory for a loaded zone it exchanges with (GEO-035), and
+     * goes once that one does, with no other chunk unloading.
+     */
+    @Test
+    void geo_035_a_zone_kept_for_its_neighbour_goes_after_it() {
+        Sim sim = new Sim(Ambient.VACUUM).withoutHeat();
+        sim.world.room(4, 64, 1, 14, 66, 3); // A, in the west chunk
+        sim.world.room(16, 64, 1, 20, 66, 3); // B, in the east chunk; they share the wall at x = 15
+        sim.add(5, 65, 2, 80, 0);
+        sim.add(17, 65, 2, 1, 0);
+        sim.step();
+        long b = sim.zoneAt(17, 65, 2).id();
+        sim.world.set(15, 65, 2, TestWorld.AIR);
+        sim.step();
+        assertEquals(sim.zoneAt(5, 65, 2).id(), sim.zoneAt(15, 65, 2).id(), "the opening isn't A's");
+        ChunkRecord saved = sim.unload(EAST);
+        sim.steps(3);
+        assertTrue(sim.zoneAt(17, 65, 2).paused());
+        ZoneView kept = sim.zoneAt(17, 65, 2);
+
+        sim.pipeline.reset(SectionKeys.block(5, 65, 2), -1, "test");
+        sim.steps(2);
+        assertNull(sim.engine.graph().zone(b), "the zone is still in memory");
+        sim.load(EAST, saved);
+        sim.steps(3);
+        assertEquals(b, sim.zoneAt(17, 65, 2).id());
+        assertEquals(kept.moles(N2), sim.zoneAt(17, 65, 2).moles(N2), EPS, "the gas it unloaded with");
+    }
+
+    /** The mirror knows which chunks beside a zone are unloaded, and forgets those nothing is near. */
+    @Test
+    void unloaded_chunks_are_forgotten_once_no_zone_is_near() {
+        Sim sim = new Sim(Ambient.VACUUM).withoutHeat();
+        sim.world.room(4, 64, 1, 10, 66, 3); // in the west chunk
+        sim.world.room(84, 64, 1, 90, 66, 3); // in chunk (5, 0)
+        sim.add(5, 65, 2, 30, 0);
+        sim.add(85, 65, 2, 30, 0);
+        sim.steps(2);
+        sim.unload(EAST);
+        sim.unload(SectionKeys.chunk(5, 0));
+        long seq = sim.add(165, 65, 2, 1, 0);
+        sim.unload(SectionKeys.chunk(10, 0));
+        sim.steps(3);
+        assertEquals(OpOutcome.Outcome.UNRESOLVED, sim.outcomes.get(seq).outcome());
+        SectionMirror mirror = sim.engine.mirror();
+        assertTrue(mirror.isChunkUnloaded(EAST), "beside a zone");
+        assertFalse(mirror.isChunkUnloaded(SectionKeys.chunk(5, 0)), "a chunk whose zone left memory with it");
+        assertFalse(mirror.isUnloaded(SectionKeys.sectionOfBlock(165, 65, 2)), "a section only asked for once");
+
+        sim.unload(WEST);
+        sim.steps(3);
+        assertFalse(mirror.hasUnloadedChunks(), "no zone is left");
+    }
+
+    /** A chunk saves again when a change in it comes to be held and when it stops, not all the while (DATA-010). */
+    @Test
+    void geo_037_a_held_change_marks_its_chunk_once() {
+        Sim sim = spanningRoom(Ambient.VACUUM);
+        ChunkRecord saved = sim.unload(EAST);
+        sim.steps(2);
+        sim.world.set(11, 65, 2, TestWorld.AIR);
+        assertArrayEquals(new long[] {WEST}, sim.step().changedChunks(), "as the change comes to be held");
+        for (int i = 0; i < 5; i++) {
+            assertArrayEquals(new long[0], sim.step().changedChunks(), "while it stays held");
+        }
+        sim.load(EAST, saved);
+        DimensionPipeline.Applied resumed = sim.step();
+        assertEquals(0, sim.pipeline.heldBlocks().length);
+        assertTrue(Arrays.binarySearch(resumed.changedChunks(), WEST) >= 0, "as it stops being held");
+    }
+
+    /** An operation that forms no zone is unresolved in an unloaded chunk too, whether or not a zone was ever near. */
+    @Test
+    void geo_024_an_operation_in_an_unloaded_chunk_is_unresolved_though_it_forms_no_zone() {
+        Sim sim = new Sim(Ambient.VACUUM).withoutHeat();
+        sim.world.room(84, 64, 1, 90, 66, 3); // in chunk (5, 0)
+        sim.add(85, 65, 2, 30, 0);
+        sim.steps(2);
+        sim.unload(SectionKeys.chunk(5, 0));
+        sim.unload(SectionKeys.chunk(10, 0));
+        sim.steps(3);
+        for (int x : new int[] {85, 165}) {
+            long seq = sim.pipeline.add(
+                    SectionKeys.block(x, 65, 2), Sim.moles(1, 0), 293.15, LedgerCategory.API, false, "test");
+            sim.addSeqs.add(seq);
+            sim.steps(2);
+            assertEquals(OpOutcome.Outcome.UNRESOLVED, sim.outcomes.get(seq).outcome(), "at x " + x);
+        }
     }
 
     /** A zone-triggering operation in a room that reaches an unloaded chunk is unresolved (GEO-024). */

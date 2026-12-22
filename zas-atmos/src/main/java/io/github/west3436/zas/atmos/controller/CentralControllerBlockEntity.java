@@ -9,7 +9,7 @@ import io.github.west3436.zas.atmos.config.AtmosServerConfig;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
 import io.github.west3436.zas.atmos.registry.AtmosBlockEntities;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
@@ -74,21 +74,25 @@ public class CentralControllerBlockEntity extends AtmosDevice implements MenuPro
     protected void atmosTick(ServerLevel level) {
         keepLoaded(level);
         CentralClaims claims = CentralClaims.of(level);
-        Map<BlockPos, AreaAirControllerBlockEntity> loaded = new HashMap<>();
-        List<AreaAirControllerBlockEntity> inOrder = new ArrayList<>();
-        for (AtmosDevice d : AtmosDevice.loaded(level)) {
-            if (d instanceof AreaAirControllerBlockEntity c && !c.isRemoved()) {
-                loaded.put(c.getBlockPos(), c);
-                inOrder.add(c);
-            }
-        }
+        Map<BlockPos, AreaAirControllerBlockEntity> loaded = areaControllers(level);
         letGo(level, claims, loaded);
-        for (AreaAirControllerBlockEntity c : inOrder) {
+        for (AreaAirControllerBlockEntity c : loaded.values()) {
             if (reaches(c.getBlockPos()) && claimable(level, claims, c.getBlockPos())) {
                 claims.claim(c.getBlockPos(), getBlockPos());
             }
         }
         feed(level, claims, loaded);
+    }
+
+    /** The loaded area air controllers by position, in the order they joined the schedule. */
+    private static Map<BlockPos, AreaAirControllerBlockEntity> areaControllers(ServerLevel level) {
+        Map<BlockPos, AreaAirControllerBlockEntity> loaded = new LinkedHashMap<>();
+        for (AreaAirControllerBlockEntity c : AtmosDevice.loaded(level, AreaAirControllerBlockEntity.class)) {
+            if (!c.isRemoved()) {
+                loaded.put(c.getBlockPos(), c);
+            }
+        }
+        return loaded;
     }
 
     // ---- Chunks (CONT-122) ----------------------------------------------------------------
@@ -342,12 +346,7 @@ public class CentralControllerBlockEntity extends AtmosDevice implements MenuPro
         List<CentralSync.Row> out = new ArrayList<>();
         if (level instanceof ServerLevel server) {
             CentralClaims claims = CentralClaims.of(server);
-            Map<BlockPos, AreaAirControllerBlockEntity> loaded = new HashMap<>();
-            for (AtmosDevice d : AtmosDevice.loaded(server)) {
-                if (d instanceof AreaAirControllerBlockEntity c && !c.isRemoved()) {
-                    loaded.put(c.getBlockPos(), c);
-                }
-            }
+            Map<BlockPos, AreaAirControllerBlockEntity> loaded = areaControllers(server);
             for (BlockPos p : claims.claimedBy(getBlockPos())) {
                 if (out.size() >= CentralSync.MAX_ROWS) {
                     break;

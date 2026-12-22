@@ -95,11 +95,13 @@ public final class ZoneIndex {
 
     /**
      * Registers the zone event listeners, and forgets a level's index when it unloads and every
-     * index when the server stops. Called once, from the mod constructor.
+     * index when the server stops, the {@link DeviceIndex}'s too. Called once, from the mod
+     * constructor.
      *
      * @param gameBus the game's event bus
      */
     public static void register(IEventBus gameBus) {
+        DeviceIndex.register(gameBus);
         gameBus.addListener((ServerStoppedEvent e) -> clear());
         gameBus.addListener((LevelEvent.Unload e) -> {
             if (e.getLevel() instanceof ServerLevel level) {

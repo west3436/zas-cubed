@@ -24,6 +24,7 @@ import io.github.west3436.zas.engine.zone.MembershipListener;
 import io.github.west3436.zas.engine.zone.Zone;
 import io.github.west3436.zas.engine.zone.ZoneEvent;
 import io.github.west3436.zas.engine.zone.ZoneGraph;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -124,6 +125,8 @@ public final class DimensionEngine {
     private final TreeMap<Long, long[]> missingChunks = new TreeMap<>();
     /** Zones rebuilt from saved shares whose surface is classified when they resume: id to held blocks. */
     private final TreeMap<Long, long[]> rebuilt = new TreeMap<>();
+    /** Whether a zone whose chunks have all unloaded stays in memory for an edge, to be evicted later. */
+    private boolean evictLater;
     /** The latest capture of each section with changes held for paused zones (GEO-037). */
     private final TreeMap<Long, SectionSnapshot> heldTruth = new TreeMap<>(SectionKeys::compare);
     /** The world's limits as of the last batch (GEO-031). */
@@ -265,9 +268,9 @@ public final class DimensionEngine {
         return graph;
     }
 
-    /** For tests: how many times the heat phase has resolved every zone's links (ENV-017). */
-    long heatResolutions() {
-        return conduction.resolutions();
+    /** The heat phase, for tests of what it keeps between ticks (ENV-017). */
+    Conduction conduction() {
+        return conduction;
     }
 
     /** The section mirror. Same thread rule as {@link #graph()}. */
@@ -790,12 +793,14 @@ public final class DimensionEngine {
         for (long chunk : batch.unloadedChunks()) {
             mirror.chunkUnloaded(chunk);
             classifier.chunkUnloaded(chunk);
+            mirror.keysIn(chunk).forEach(conduction::sectionLoadingChanged);
         }
         for (long section : batch.changedOutsideMirror()) {
             classifier.sectionChanged(section);
         }
         for (long chunk : batch.loadedChunks()) {
             mirror.chunkLoaded(chunk);
+            mirror.keysIn(chunk).forEach(conduction::sectionLoadingChanged);
             chunkArrived(chunk);
         }
         for (long section : batch.unavailableSections()) {
@@ -805,7 +810,7 @@ public final class DimensionEngine {
         // gas stays in its zone (CORE-022) before any split the change causes is found (CORE-024).
         CellSet changedCells = new CellSet();
         CellSet toRefresh = new CellSet();
-        if (batch.unloadedChunks().length > 0) {
+        if (batch.unloadedChunks().length > 0 || evictLater) {
             evictUnloaded();
         }
         dropUnloadedSections(toRefresh);
@@ -989,9 +994,11 @@ public final class DimensionEngine {
 
     /**
      * Takes out of memory every zone whose chunks have all unloaded and that shares no edge with a
-     * zone that has a loaded chunk (architecture §4.5). Its state is in the chunks' saved shares.
+     * zone that has a loaded chunk (architecture §4.5). Its state is in the chunks' saved shares. One
+     * that stays for such an edge is looked at again every tick, since the zone across it may end.
      */
     private void evictUnloaded() {
+        evictLater = false;
         Zone[] zs = graph.zones().toArray(Zone[]::new);
         int n = zs.length;
         long[] ids = new long[n];
@@ -1026,6 +1033,7 @@ public final class DimensionEngine {
                     Zone other = e.other(zs[i]);
                     if (other != null && !evict[Arrays.binarySearch(ids, other.id())]) {
                         evict[i] = false;
+                        evictLater = true;
                         changed = true;
                         break;
                     }
@@ -1356,7 +1364,8 @@ public final class DimensionEngine {
     /**
      * Suspends the zones wholly inside a box (GEO-046): they pause without news, so they keep their
      * gas and the block changes touching them are held (GEO-037). Zones with cells on both sides
-     * stay where they are and are listed. Fails whole.
+     * stay where they are and are listed, as are those the named blocks don't take along ({@link
+     * #goesWith}). Fails whole; a zone that stays never makes it fail.
      */
     private Relocation.Outcome begin(Relocation.Begin op) {
         if (dimensionPaused) {
@@ -1401,7 +1410,7 @@ public final class DimensionEngine {
             if (in == 0) {
                 continue;
             }
-            if (out > 0) {
+            if (out > 0 || (op.moving() != null && !goesWith(z, box, op.moving()))) {
                 straddling.add(z.id());
                 continue;
             }
@@ -1428,6 +1437,57 @@ public final class DimensionEngine {
         }
         relocating.put(op.ticket(), ids);
         return new Relocation.Outcome(op.seq(), Relocation.Status.BEGUN, ids, toArray(straddling), List.of(), 0, -1);
+    }
+
+    /**
+     * Whether a zone inside the box belongs to the blocks that move, and so goes with them: one of them
+     * is in it or against it, and together they close it in, so that nothing leads from it out of the
+     * box but through them. A mover names a hull's blocks, seldom the air inside, so the zone's cells
+     * alone can't tell. Blocks that stay don't count, not even as walls: a room they alone close in
+     * is another's.
+     */
+    private boolean goesWith(Zone z, Relocation.Box box, Relocation.Blocks moving) {
+        Set<Long> seen = new HashSet<>();
+        ArrayDeque<Long> open = new ArrayDeque<>();
+        boolean against = false;
+        for (long cell : z.cells()) {
+            long block = space.position(cell);
+            if (moving.contains(block)) {
+                against = true;
+            } else if (seen.add(block)) {
+                open.push(block);
+                for (Face f : Face.values()) {
+                    against |= moving.contains(beside(block, f));
+                }
+            }
+        }
+        if (!against) {
+            return false;
+        }
+        while (!open.isEmpty()) {
+            long block = open.pop();
+            for (Face f : Face.values()) {
+                long next = beside(block, f);
+                if (moving.contains(next)) {
+                    continue;
+                }
+                if (!box.contains(next)) {
+                    return false;
+                }
+                if (seen.add(next)) {
+                    open.push(next);
+                }
+            }
+        }
+        return true;
+    }
+
+    /** The block position next to one, across a face. */
+    private static long beside(long block, Face f) {
+        return SectionKeys.block(
+                SectionKeys.blockX(block) + f.dx(),
+                SectionKeys.blockY(block) + f.dy(),
+                SectionKeys.blockZ(block) + f.dz());
     }
 
     /** Lets a ticket's zones resume where they are, as quietly as they paused. */
@@ -2281,19 +2341,24 @@ public final class DimensionEngine {
     }
 
     /**
-     * Keeps the sections holding zoned cells and their six neighbours, and drops the rest
-     * (architecture §4.3). While a classification waits for sections nothing is dropped, so each
-     * round of fetching adds to what the next fill sees and the classification always finishes.
+     * Keeps the sections holding zoned cells and their six neighbours, and those of regions held at
+     * unloaded chunks, and drops the rest (architecture §4.3). While a classification waits for
+     * loaded sections nothing is dropped, so each round of fetching adds to what the next fill sees and
+     * the classification always finishes.
      */
     private void retain() {
         if (!buffered.isEmpty() || classifier.hasPending() || !waitingArrivals.isEmpty()) {
             return;
         }
         for (long key : mirror.keys()) {
-            if (!membership.hasSection(key) && !bordersZoned(key) && !heldTruth.containsKey(key)) {
+            if (!membership.hasSection(key)
+                    && !bordersZoned(key)
+                    && !heldTruth.containsKey(key)
+                    && !classifier.keeps(key)) {
                 mirror.remove(key);
             }
         }
+        mirror.forgetDistant(classifier::awaits);
     }
 
     private boolean bordersZoned(long key) {

@@ -53,19 +53,21 @@ public sealed interface Breach {
     /**
      * The region reaches sections the worker doesn't have (GEO-024). The zones must pause (GEO-030)
      * until the region can be classified (GEO-026): the caller pauses them and classifies the seeds
-     * again once the missing sections arrive, for example through {@link PendingClassifications}.
-     * While paused they must not exchange across the opening, which the graph counts as an ambient
-     * connection.
+     * again once the missing sections arrive. While paused they must not exchange across the opening,
+     * which the graph counts as an ambient connection.
      *
      * @param missingSections the sections the region reaches that the view doesn't hold, sorted by
      *     {@link io.github.west3436.zas.engine.SectionKeys#compare}; from a hold made with no fill
      *     (GEO-021), only the ones in its one seed's column
+     * @param reachedSections the sections of the cells the fill visited, in no useful order; empty if
+     *     it visited none, as with a seed in a missing section or a hold made with no fill
      */
-    record Hold(long[] seeds, long[] zones, long[] missingSections) implements Breach {
+    record Hold(long[] seeds, long[] zones, long[] missingSections, long[] reachedSections) implements Breach {
         public Hold {
             Objects.requireNonNull(seeds, "seeds");
             Objects.requireNonNull(zones, "zones");
             Objects.requireNonNull(missingSections, "missingSections");
+            Objects.requireNonNull(reachedSections, "reachedSections");
         }
     }
 }

@@ -22,8 +22,14 @@ import io.github.west3436.zas.atmos.controller.Thresholds;
 import io.github.west3436.zas.atmos.controller.VentOrder;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
 import io.github.west3436.zas.atmos.power.PoweredPart;
+import io.github.west3436.zas.atmos.registry.AtmosBlocks;
 import io.github.west3436.zas.atmos.registry.AtmosSounds;
+import io.github.west3436.zas.atmos.scrubber.ScrubberBlock;
+import io.github.west3436.zas.atmos.scrubber.ScrubberBlockEntity;
 import io.github.west3436.zas.atmos.tool.Multitool;
+import io.github.west3436.zas.atmos.vent.VentBlock;
+import io.github.west3436.zas.atmos.vent.VentBlockEntity;
+import io.github.west3436.zas.atmos.vent.VentMode;
 import io.github.west3436.zas.engine.Ambient;
 import io.github.west3436.zas.environment.Ambients;
 import java.util.ArrayList;
@@ -746,6 +752,169 @@ public final class ControllerTests {
             h.assertValueEqual(c.status(), ControllerStatus.DANGER2, "powered in danger");
             DeviceSoundTests.played(
                     h, at, "getting power in danger", AtmosSounds.CONTROLLER_ON, AtmosSounds.CONTROLLER_DANGER);
+        });
+    }
+
+    // ---- Several controllers to a part (CONT-041, CONT-068) ----------------------------------
+
+    /**
+     * Two controllers in one room with different modes: the one that holds a part's claim orders it, so
+     * the vent and the scrubber don't go back and forth between them, and the other lists them as
+     * another's. When that one loses power, or is broken, the other takes over at its next step
+     * (CONT-041, CONT-068).
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void cont_041_one_controller_at_a_time_orders_a_part(GameTestHelper h) {
+        Site s = new Site(h, 6104);
+        run(h, s, () -> {
+            s.clear();
+            s.room(0, 4);
+            AreaAirControllerBlockEntity first = s.controller(1);
+            AreaAirControllerBlockEntity second = s.controller(3);
+            VentBlockEntity vent = s.place(
+                    2,
+                    1,
+                    2,
+                    AtmosBlocks.VENT.get().defaultBlockState().setValue(VentBlock.FACING, Direction.UP),
+                    VentBlockEntity.class);
+            ScrubberBlockEntity scrubber = s.place(
+                    3,
+                    1,
+                    3,
+                    AtmosBlocks.SCRUBBER.get().defaultBlockState().setValue(ScrubberBlock.FACING, Direction.UP),
+                    ScrubberBlockEntity.class);
+            first.setMode(ControllerMode.FILL);
+            second.setMode(ControllerMode.OFF);
+            first.buffer().set(10_000);
+            second.buffer().set(10_000);
+            s.cycle(first); // forms the zone
+            for (int i = 0; i < 3; i++) {
+                s.cycle(first);
+                runs(h, vent, scrubber, first, second, VentMode.BLOW);
+                s.cycle(second);
+                runs(h, vent, scrubber, first, second, VentMode.BLOW);
+            }
+
+            first.buffer().set(0);
+            s.cycle(first);
+            h.assertFalse(first.powered(), "the first controller has power");
+            s.cycle(second);
+            s.cycle(first);
+            runs(h, vent, scrubber, second, first, VentMode.OFF);
+            first.buffer().set(10_000);
+            s.cycle(first);
+            s.cycle(second);
+            runs(h, vent, scrubber, second, first, VentMode.OFF); // back, it leaves them with the second
+
+            s.set(3, 2, 1, Site.AIR);
+            s.cycle(first);
+            h.assertValueEqual(vent.controller(), Optional.of(first.getBlockPos()), "the vent's, the second gone");
+            h.assertValueEqual(vent.settings().mode(), VentMode.BLOW, "the vent, the second gone");
+        });
+    }
+
+    /** Checks that one controller of two runs a vent and a scrubber, and the other lists them as another's. */
+    private static void runs(
+            GameTestHelper h,
+            VentBlockEntity vent,
+            ScrubberBlockEntity scrubber,
+            AreaAirControllerBlockEntity by,
+            AreaAirControllerBlockEntity other,
+            VentMode mode) {
+        h.assertValueEqual(vent.controller(), Optional.of(by.getBlockPos()), "the vent's controller");
+        h.assertValueEqual(scrubber.controller(), Optional.of(by.getBlockPos()), "the scrubber's controller");
+        h.assertTrue(vent.power().claimant() == by, "the vent's claim isn't its controller's");
+        h.assertValueEqual(vent.settings().mode(), mode, "the vent's mode");
+        for (AreaAirControllerBlockEntity.Part p : by.parts()) {
+            h.assertFalse(p.byAnother(), "its controller lists a part as another's: " + p);
+        }
+        for (AreaAirControllerBlockEntity.Part p : other.parts()) {
+            h.assertTrue(p.byAnother(), "the other controller lists a part as its own: " + p);
+        }
+    }
+
+    /**
+     * Where a provider that orders nothing holds a vent, as an APC does, the two controllers that cover
+     * it still agree on one: it follows the first to order it, and the other once that one is broken
+     * (CONT-041).
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void cont_041_one_controller_orders_a_part_an_apc_powers(GameTestHelper h) {
+        Site s = new Site(h, 6105);
+        run(h, s, () -> {
+            s.clear();
+            s.room(0, 4);
+            AreaAirControllerBlockEntity first = s.controller(1);
+            AreaAirControllerBlockEntity second = s.controller(3);
+            VentBlockEntity vent = s.place(
+                    2,
+                    1,
+                    2,
+                    AtmosBlocks.VENT.get().defaultBlockState().setValue(VentBlock.FACING, Direction.UP),
+                    VentBlockEntity.class);
+            s.set(8, 1, 2, TestApc.block().defaultBlockState());
+            TestApc.Apc apc = s.entity(8, 1, 2, TestApc.Apc.class);
+            first.setMode(ControllerMode.FILL);
+            second.setMode(ControllerMode.OFF);
+            first.buffer().set(10_000);
+            second.buffer().set(10_000);
+            h.assertTrue(vent.power().claim(apc), "the APC's claim");
+            s.cycle(first);
+            for (int i = 0; i < 3; i++) {
+                s.cycle(first);
+                s.cycle(second);
+                h.assertTrue(vent.power().claimant() == apc, "the APC lost the vent");
+                h.assertValueEqual(vent.controller(), Optional.of(first.getBlockPos()), "the vent's controller");
+                h.assertValueEqual(vent.settings().mode(), VentMode.BLOW, "the vent");
+            }
+            s.set(1, 2, 1, Site.AIR);
+            s.cycle(second);
+            h.assertTrue(vent.power().claimant() == apc, "the APC lost the vent with the first controller");
+            h.assertValueEqual(vent.controller(), Optional.of(second.getBlockPos()), "the vent's next controller");
+            h.assertValueEqual(vent.settings().mode(), VentMode.OFF, "the vent under it");
+            s.set(8, 1, 2, Site.AIR);
+        });
+    }
+
+    /**
+     * A controller whose parts need more in an atmos tick than its buffer's configured 10,000 FE holds
+     * enough for all of them, and powers them each step. When they switch off it keeps the FE it has,
+     * across a reload too, and its buffer shrinks back as that is spent (CONT-062, CONT-064).
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void cont_062_a_buffer_holds_what_its_parts_need_in_a_step(GameTestHelper h) {
+        Site s = new Site(h, 6106);
+        run(h, s, () -> {
+            s.clear();
+            AreaAirControllerBlockEntity c = poweredRoom(s, 0);
+            TestParts.Battery battery = s.entity(2, 2, 0, TestParts.Battery.class);
+            TestParts.Part a = s.place(1, 1, 2, TestParts.Kind.PUMP.block().defaultBlockState(), TestParts.Part.class);
+            TestParts.Part b = s.place(3, 1, 2, TestParts.Kind.PUMP.block().defaultBlockState(), TestParts.Part.class);
+            a.draw = 400;
+            b.draw = 400; // 16,000 FE an atmos tick between them
+            s.cycle(c); // forms the zone
+            s.cycle(c); // finds what they need
+            s.cycle(c);
+            h.assertTrue(a.power().isPowered() && b.power().isPowered(), "a part its buffer couldn't pay for");
+            int own = AtmosServerConfig.get(AtmosServerConfig.CONTROLLER_DRAW) * DeviceTicks.PERIOD;
+            h.assertValueEqual(c.buffer().getMaxEnergyStored(), 16_000 + own, "its buffer's size");
+
+            // Every step here is in one game tick, so both leases still run: it only pays its own draw.
+            battery.store.set(0);
+            a.draw = 0;
+            b.draw = 0;
+            c.buffer().set(16_000);
+            s.cycle(c);
+            h.assertValueEqual(c.buffer().getEnergyStored(), 16_000 - own, "its FE once the parts are off");
+            var registries = s.level.registryAccess();
+            AreaAirControllerBlockEntity copy = new AreaAirControllerBlockEntity(c.getBlockPos(), c.getBlockState());
+            copy.loadWithComponents(c.saveWithoutMetadata(registries), registries);
+            h.assertValueEqual(copy.buffer().getEnergyStored(), 16_000 - own, "its FE after a reload");
+            battery.store.set(TestParts.BATTERY_FE);
+            s.cycle(c);
+            h.assertValueEqual(c.buffer().getEnergyStored(), 16_000 - 2 * own, "its FE, over its configured size");
+            h.assertValueEqual(
+                    battery.store.getEnergyStored(), TestParts.BATTERY_FE, "taken with its buffer over full");
         });
     }
 }
