@@ -221,8 +221,10 @@ public final class FirelockLogic {
      */
     public void save(CompoundTag tag) {
         tag.putBoolean("Alarm", alarm);
-        tag.putLongArray(
-                "AlarmedBy", alarmedBy.stream().mapToLong(BlockPos::asLong).toArray());
+        if (!alarmedBy.isEmpty()) {
+            tag.putLongArray(
+                    "AlarmedBy", alarmedBy.stream().mapToLong(BlockPos::asLong).toArray());
+        }
         tag.putBoolean("ClosedByAlarm", closedByAlarm);
         tag.putInt("Reclose", reclose);
         lockdown.ifPresent(l -> {
