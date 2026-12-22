@@ -1,6 +1,6 @@
 package io.github.west3436.zas.hotspot;
 
-import io.github.west3436.zas.engine.SectionKeys;
+import io.github.west3436.zas.change.ChunkEdges;
 import io.github.west3436.zas.engine.scheduler.FireIntent;
 import io.github.west3436.zas.fire.FireAir;
 import java.util.List;
@@ -14,6 +14,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Applies the hotspot phase's world writes on the server thread, with the result (architecture §5,
@@ -22,26 +23,50 @@ import net.minecraft.world.level.chunk.LevelChunk;
  * vanilla fire is lit only under vanilla's limits, so an intent the world has moved past does
  * nothing. A placement the world refused shows up in the next atmos tick as a missing block, and the
  * engine drops that hotspot.
+ *
+ * <p>A change beside a chunk that isn't loaded would pull that chunk up through the neighbour updates
+ * (GEO-034, {@link ChunkEdges}). So a fire isn't placed or lit there: the engine asks again while its
+ * hotspot burns. A gas fire is removed there all the same, without the updates, since nobody may ask
+ * again: once its hotspot is gone the engine lets the section go.
  */
 public final class FireIntents {
+    /** Shown to clients, with no update of the neighbours. */
+    private static final int QUIET = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+
     private FireIntents() {}
+
+    /** The chunk of a block, or null if it isn't at full status or doesn't pass {@code loaded}. Loads nothing. */
+    private static @Nullable LevelChunk chunk(ServerLevel level, LongPredicate loaded, BlockPos pos) {
+        LevelChunk chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+        return chunk != null && loaded.test(chunk.getPos().toLong()) ? chunk : null;
+    }
+
+    /** Removes a fire block, updating its neighbours unless that would load a chunk (GEO-034). */
+    private static boolean remove(ServerLevel level, LongPredicate loaded, BlockPos pos) {
+        int flags = ChunkEdges.canUpdate(level, loaded, pos) ? Block.UPDATE_ALL : QUIET;
+        return level.setBlock(pos, Blocks.AIR.defaultBlockState(), flags);
+    }
 
     /**
      * Puts out every fire block in a box, now (API-057): {@code zas:gas_fire} and vanilla fire, in
-     * loaded chunks. The box is assumed small.
+     * loaded chunks. A fire beside a chunk that isn't loaded goes out without updating its
+     * neighbours, which would load it. The box is assumed small.
      *
+     * @param loaded as for {@link #apply(ServerLevel, List, LongPredicate, LongPredicate, Caught)}
      * @param removed told the position ({@link BlockPos#asLong}) of each block removed
      * @return how many blocks were removed
      */
-    public static int extinguish(ServerLevel level, BlockPos from, BlockPos to, LongConsumer removed) {
+    public static int extinguish(
+            ServerLevel level, BlockPos from, BlockPos to, LongPredicate loaded, LongConsumer removed) {
         int n = 0;
         for (BlockPos p : BlockPos.betweenClosed(from, to)) {
-            if (!level.isLoaded(p)) {
+            LevelChunk chunk = chunk(level, loaded, p);
+            if (chunk == null) {
                 continue;
             }
-            BlockState here = level.getBlockState(p);
+            BlockState here = chunk.getBlockState(p);
             if ((here.is(HotspotBlocks.GAS_FIRE.get()) || here.getBlock() instanceof BaseFireBlock)
-                    && level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)) {
+                    && remove(level, loaded, p)) {
                 removed.accept(p.asLong());
                 n++;
             }
@@ -62,8 +87,9 @@ public final class FireIntents {
 
     /**
      * Places and removes gas fires and lights vanilla fires as the intents ask, in their order, in
-     * loaded chunks only. An intent in a chunk that isn't at full status does nothing: reading the
-     * block through the level would pull that chunk back up (GEO-034).
+     * loaded chunks only. An intent in a chunk that isn't at full status does nothing, nor does one
+     * that places or lights a fire beside such a chunk: reading its blocks through the level would pull
+     * that chunk back up (GEO-034). A gas fire beside one is removed without updating its neighbours.
      *
      * @param loaded whether a chunk ({@link net.minecraft.world.level.ChunkPos#toLong}) is loaded, as
      *     the atmosphere sees it
@@ -81,21 +107,16 @@ public final class FireIntents {
         BlockState gasFire = HotspotBlocks.GAS_FIRE.get().defaultBlockState();
         int changed = 0;
         for (FireIntent i : intents) {
-            if (!loaded.test(SectionKeys.chunkOfBlockKey(i.block()))) {
-                continue;
-            }
             BlockPos pos = BlockPos.of(i.block());
-            LevelChunk chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
-            if (chunk == null) {
+            LevelChunk chunk = chunk(level, loaded, pos);
+            if (chunk == null || (i.kind() != FireIntent.Kind.REMOVE && !ChunkEdges.canUpdate(level, loaded, pos))) {
                 continue;
             }
             BlockState here = chunk.getBlockState(pos);
             boolean done = switch (i.kind()) {
                 case PLACE ->
                     here.isAir() && !blocked.test(i.block()) && level.setBlock(pos, gasFire, Block.UPDATE_ALL);
-                case REMOVE ->
-                    here.is(HotspotBlocks.GAS_FIRE.get())
-                            && level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                case REMOVE -> here.is(HotspotBlocks.GAS_FIRE.get()) && remove(level, loaded, pos);
                 case LIGHT -> !blocked.test(i.block()) && light(level, pos, here);
             };
             if (done) {
