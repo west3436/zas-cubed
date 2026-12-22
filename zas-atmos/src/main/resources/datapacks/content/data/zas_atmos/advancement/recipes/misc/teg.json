@@ -1,0 +1,58 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:cable_coil"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:capacitor"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:circuit_board"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:machine_frame"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "zas_atmos:radiator_pipe"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "zas_atmos:teg"
+    }
+  ],
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_radiator_pipe": {
+      "conditions": {
+        "items": [
+          {
+            "items": "zas_atmos:radiator_pipe"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "zas_atmos:teg"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_radiator_pipe"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "zas_atmos:teg"
+    ]
+  }
+}

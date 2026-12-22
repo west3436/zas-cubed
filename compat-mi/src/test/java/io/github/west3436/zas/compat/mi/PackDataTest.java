@@ -144,9 +144,10 @@ class PackDataTest {
 
     /**
      * Steam arrives at boiling at least, and high-pressure steam at 383 K at least, both at the
-     * fluid's own temperature if it says more. Modern Industrialization's fluids all say 300 K, so
-     * the floor keeps its two steams apart, and high-pressure steam is made of water vapour only
-     * once that is hotter. Neither is one way.
+     * fluid's own temperature if it says more. Modern Industrialization's fluids all say 300 K.
+     *
+     * <p>High-pressure steam is one way: a turbine makes eight times the energy of it, and the ten
+     * degrees between the two cost next to nothing, so a pipe that gave it back would be free power.
      */
     @Test
     void compat_093_high_pressure_steam_arrives_hotter_than_steam() throws IOException {
@@ -157,7 +158,10 @@ class PackDataTest {
             assertEquals("zas:water_vapor", mapping.get("gas").getAsString(), tag);
             assertEquals("fluid", mapping.get("temperature").getAsString(), tag);
             assertEquals(temperature, mapping.get("min_temperature").getAsDouble(), 1e-9, tag);
-            assertFalse(mapping.has("one_way") && mapping.get("one_way").getAsBoolean(), tag + ": one way");
+            assertEquals(
+                    tag.equals("high_pressure_steam"),
+                    mapping.has("one_way") && mapping.get("one_way").getAsBoolean(),
+                    tag + ": one way");
         });
         assertFalse(
                 Files.exists(NUCLEARCRAFT.resolve("data/c/zas/fluid_gas/high_pressure_steam.json")),

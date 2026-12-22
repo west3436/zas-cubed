@@ -43,6 +43,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameType;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -392,6 +393,28 @@ public final class Ae2CellTests {
                 player.getInventory().contains(new ItemStack(ae2("cell_component_1k"))),
                 "no component back from an empty cell");
         h.assertFalse(player.getInventory().contains(new ItemStack(cell)), "the empty cell is still there");
+        h.succeed();
+    }
+
+    /**
+     * The cells' crafting recipes unlock in the recipe book by their advancements. AE2's own kinds of
+     * recipe, which take a cell apart or raise its tier, are never in the book.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void cell_recipes_unlock_in_the_recipe_book(GameTestHelper h) {
+        Set<ResourceLocation> unlocked = h.getLevel().getServer().getAdvancements().getAllAdvancements().stream()
+                .flatMap(a -> a.value().rewards().recipes().stream())
+                .collect(Collectors.toSet());
+        List<ResourceLocation> recipes = h.getLevel().getRecipeManager().getRecipes().stream()
+                .filter(r ->
+                        r.id().getNamespace().equals("zas") && r.id().getPath().startsWith("ae2/"))
+                .filter(r -> !r.value().isSpecial())
+                .map(RecipeHolder::id)
+                .toList();
+        h.assertValueEqual(recipes.size(), 16, "the cells' crafting recipes");
+        List<ResourceLocation> locked =
+                recipes.stream().filter(id -> !unlocked.contains(id)).toList();
+        h.assertTrue(locked.isEmpty(), "no advancement unlocks " + locked);
         h.succeed();
     }
 

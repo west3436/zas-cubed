@@ -1,0 +1,54 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:cable_coil"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:capacitor"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:circuit_board"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "zas_atmos:generator"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:machine_frame"
+    }
+  ],
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_machine_frame": {
+      "conditions": {
+        "items": [
+          {
+            "items": "ss13_framework:machine_frame"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "zas_atmos:generator"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_machine_frame"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "zas_atmos:generator"
+    ]
+  }
+}

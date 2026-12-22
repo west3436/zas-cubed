@@ -1,0 +1,46 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "zas_atmos:manual_valve"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:micro_manipulator"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "zas_atmos:redstone_valve"
+    }
+  ],
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_manual_valve": {
+      "conditions": {
+        "items": [
+          {
+            "items": "zas_atmos:manual_valve"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "zas_atmos:redstone_valve"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_manual_valve"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "zas_atmos:redstone_valve"
+    ]
+  }
+}

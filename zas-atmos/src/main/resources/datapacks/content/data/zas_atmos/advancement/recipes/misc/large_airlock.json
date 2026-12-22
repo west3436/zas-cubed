@@ -1,0 +1,50 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:electronics"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "zas_atmos:large_airlock"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:micro_manipulator"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:reinforced_glass"
+    }
+  ],
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_electronics": {
+      "conditions": {
+        "items": [
+          {
+            "items": "ss13_framework:electronics"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "zas_atmos:large_airlock"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_electronics"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "zas_atmos:large_airlock"
+    ]
+  }
+}

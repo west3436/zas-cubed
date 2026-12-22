@@ -71,10 +71,10 @@ public final class NcContentTests {
     }
 
     /**
-     * Each of NuclearCraft's steams is water vapour at its own temperature, but never below boiling.
-     * Water vapour goes back into a tank as high-pressure steam once it is as hot as that is, and
-     * never as spent steam. Hot helium is helium at its own temperature, and helium leaves as it
-     * only once that hot.
+     * Each of NuclearCraft's steams is water vapour at its own temperature; plain and high-pressure
+     * steam never below boiling. Water vapour goes back into a tank as plain steam only, and only
+     * once it boils, so what a turbine has spent has to be heated before it is steam again. Hot
+     * helium is helium at its own temperature, and helium leaves as it only once that hot.
      */
     @GameTest(template = "empty")
     public static void compat_152_steams_are_water_vapour_at_their_temperatures(GameTestHelper h) {
@@ -85,19 +85,16 @@ public final class NcContentTests {
             Fluid fluid = fluid(h, steam);
             double own = fluid.getFluidType().getTemperature();
             double at = mapped.gas(new FluidStack(fluid, 1000), 1000).temperature();
-            h.assertValueEqual(at, Math.max(own, 373.15), steam + "'s gas temperature");
+            boolean spent = !steam.equals("steam") && !steam.equals("high_pressure_steam");
+            h.assertValueEqual(at, spent ? own : Math.max(own, 373.15), steam + "'s gas temperature");
+            h.assertValueEqual(
+                    leaving(WATER_VAPOR, at),
+                    spent ? List.of() : List.of(fluid(h, "steam")),
+                    "what " + steam + " leaves a pipe as");
         }
         double hp = fluid(h, "high_pressure_steam").getFluidType().getTemperature();
         h.assertTrue(hp > 373.15, "high-pressure steam is " + hp + " K");
-        List<Fluid> hot = leaving(WATER_VAPOR, hp);
-        h.assertTrue(
-                hot.contains(fluid(h, "high_pressure_steam")), "hot water vapour can't leave as high-pressure steam");
-        for (String spent : List.of("exhaust_steam", "low_pressure_steam", "low_quality_steam")) {
-            h.assertFalse(leaving(WATER_VAPOR, 5000).contains(fluid(h, spent)), "water vapour leaves as " + spent);
-        }
-        h.assertFalse(
-                leaving(WATER_VAPOR, 373.15).contains(fluid(h, "high_pressure_steam")),
-                "water vapour at boiling leaves as high-pressure steam");
+        h.assertValueEqual(leaving(WATER_VAPOR, 2000), List.of(fluid(h, "steam")), "what hot water vapour leaves as");
 
         Fluid hotHelium = fluid(h, "hot_helium");
         double heliumHot = hotHelium.getFluidType().getTemperature();
