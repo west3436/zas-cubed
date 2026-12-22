@@ -4,9 +4,13 @@ import io.github.west3436.ss13.api.tool.Linkable;
 import io.github.west3436.zas.api.event.BlocksMovedEvent;
 import io.github.west3436.zas.api.mutation.ZonePins;
 import io.github.west3436.zas.api.relocation.Destination;
+import io.github.west3436.zas.atmos.airlock.AirlockBlock;
+import io.github.west3436.zas.atmos.airlock.AirlockBlockEntity;
+import io.github.west3436.zas.atmos.firelock.FirelockLogic;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Optional;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -24,8 +28,9 @@ import org.jetbrains.annotations.Nullable;
  * do the same (CONT-190). Those links follow through SS13 Framework's {@link Linkable#rebaseAll},
  * which asks each moved block's capability ({@link io.github.west3436.zas.atmos.tool.Multitool}). An area air controller gives up its old position's pins, which its zone carried along,
  * and pins again from where it is; it keeps its central controller as the links do, and a central
- * controller keeps the area air controllers it had in the same way. Pipes, devices and portable
- * devices keep their gas while they are moved ({@link
+ * controller keeps the area air controllers it had in the same way. A firelock stays alarmed by a
+ * controller that moved with it, and an open airlock closes itself when it would have. Pipes,
+ * devices and portable devices keep their gas while they are moved ({@link
  * io.github.west3436.zas.api.relocation.Relocations#isMoving}), since the mover carries it in their
  * data. A part the mover turns faces where it turned it, its pipe faces, a pipe's arms and a side
  * port with it, so it still joins the pipes that moved with it ({@link
@@ -49,39 +54,31 @@ public final class MovedDevices {
         // Every block that keeps multitool links brings them forward through SS13 Framework's
         // Linkable, as any mod's would (CONT-156, Multitool).
         Linkable.rebaseAll(to, box, rebase);
-        List<BlockEntity> found = blockEntities(to, box);
         CentralClaims fromClaims = CentralClaims.of(from);
-        CentralClaims toClaims = CentralClaims.of(to);
-        for (BlockEntity be : found) {
-            BlockPos now = be.getBlockPos();
-            BlockPos was = unmap(d, now);
+        Set<BlockPos> claimed = new LinkedHashSet<>();
+        for (BlockEntity be : blockEntities(to, box)) {
+            BlockPos was = unmap(d, be.getBlockPos());
             if (be instanceof AreaAirControllerBlockEntity) {
                 ZonePins.unpin(from, AreaAirControllerBlockEntity.owner(was));
-                Optional<BlockPos> central = fromClaims.centralOf(was);
-                if (central.isPresent()) {
-                    ZonePriority priority = fromClaims.priority(was);
-                    fromClaims.release(was);
-                    BlockPos c = rebase.apply(central.get());
-                    if (c != null) {
-                        toClaims.move(now, c);
-                        toClaims.setPriority(now, priority);
-                    }
-                }
+                claimed.add(was);
+            } else if (be instanceof CentralControllerBlockEntity) {
+                CentralChunks.hold(from, was, false);
+                claimed.addAll(fromClaims.claimedBy(was));
+            } else if (be instanceof FirelockLogic.Holder f) {
+                f.firelock().rebase(rebase);
+            }
+            if (be instanceof AirlockBlockEntity) {
+                AirlockBlock.resumeClosing(to, be.getBlockPos());
             }
         }
-        for (BlockEntity be : found) {
-            if (be instanceof CentralControllerBlockEntity) {
-                BlockPos now = be.getBlockPos();
-                BlockPos was = unmap(d, now);
-                CentralChunks.hold(from, was, false);
-                for (BlockPos controller : fromClaims.claimedBy(was)) {
-                    ZonePriority priority = fromClaims.priority(controller);
-                    fromClaims.release(controller);
-                    if (same) {
-                        toClaims.move(controller, now);
-                        toClaims.setPriority(controller, priority);
-                    }
-                }
+        // All out before any goes back: after a short move within a level, one controller stands where
+        // another did.
+        CentralClaims toClaims = CentralClaims.of(to);
+        for (CentralClaims.Taken t : fromClaims.take(claimed)) {
+            BlockPos controller = rebase.apply(t.controller());
+            BlockPos central = rebase.apply(t.central());
+            if (controller != null && central != null) {
+                toClaims.put(new CentralClaims.Taken(controller, central, t.priority(), t.last()));
             }
         }
     }

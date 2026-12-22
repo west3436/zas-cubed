@@ -72,7 +72,8 @@ import org.jetbrains.annotations.Nullable;
  *       while anything stands in its doorway. It needs no power.
  *   <li><b>Bolts</b> (CONT-136). A bolted airlock stays closed: the hand, the crowbar and redstone
  *       leave it so. Only an airlock controller bolts or unbolts it. Using a bolted airlock that a
- *       controller links asks that controller to cycle toward it (CONT-140).
+ *       controller links asks that controller to cycle toward it (CONT-140). One whose controller went
+ *       while it was unloaded unbolts itself.
  *   <li><b>A firelock</b> (CONT-137). A firelock item used on it fits one ({@link
  *       io.github.west3436.zas.atmos.firelock.FirelockItem}), which works as a firelock
  *       in this doorway (CONT-043, CONT-092 to CONT-094): when it closes it closes the airlock too,
@@ -415,6 +416,22 @@ public class AirlockBlock extends HorizontalDirectionalBlock implements EntityBl
         if (level.getBlockEntity(origin) instanceof AirlockBlockEntity be) {
             be.setCloseAt(level.getGameTime() + ticks);
             level.scheduleTick(origin, level.getBlockState(origin).getBlock(), ticks);
+        }
+    }
+
+    /**
+     * Has an open airlock a mover has set down at {@code origin} close itself when it would have: the
+     * block tick it waited for stayed where it was. One held open by redstone waits for its signal.
+     */
+    public static void resumeClosing(ServerLevel level, BlockPos origin) {
+        BlockState state = level.getBlockState(origin);
+        if (state.getBlock() instanceof AirlockBlock
+                && state.getValue(OPEN)
+                && !state.getValue(POWERED)
+                && level.getBlockEntity(origin) instanceof AirlockBlockEntity be
+                && be.closeAt() >= 0) {
+            long left = be.closeAt() - level.getGameTime();
+            level.scheduleTick(origin, state.getBlock(), (int) Math.clamp(left, 1, AUTO_CLOSE_TICKS));
         }
     }
 

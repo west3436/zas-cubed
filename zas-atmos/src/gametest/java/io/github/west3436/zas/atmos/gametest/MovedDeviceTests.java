@@ -3,6 +3,7 @@ package io.github.west3436.zas.atmos.gametest;
 import static io.github.west3436.zas.atmos.gametest.Area.T;
 
 import io.github.west3436.ss13.device.DeviceTicker;
+import io.github.west3436.ss13.device.LoadedBlocks;
 import io.github.west3436.zas.api.atmosphere.ZoneInfo;
 import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.mutation.SourceId;
@@ -12,7 +13,17 @@ import io.github.west3436.zas.api.relocation.RelocationResult;
 import io.github.west3436.zas.api.relocation.RelocationTicket;
 import io.github.west3436.zas.api.relocation.Relocations;
 import io.github.west3436.zas.atmos.ZasAtmosMod;
+import io.github.west3436.zas.atmos.airlock.AirlockBlock;
+import io.github.west3436.zas.atmos.airlock.AirlockBlockEntity;
+import io.github.west3436.zas.atmos.controller.AreaAirControllerBlock;
+import io.github.west3436.zas.atmos.controller.AreaAirControllerBlockEntity;
+import io.github.west3436.zas.atmos.controller.CentralClaims;
+import io.github.west3436.zas.atmos.controller.CentralControllerBlock;
+import io.github.west3436.zas.atmos.controller.ControllerPreset;
+import io.github.west3436.zas.atmos.controller.ZonePriority;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
+import io.github.west3436.zas.atmos.firelock.FirelockBlock;
+import io.github.west3436.zas.atmos.firelock.FirelockBlockEntity;
 import io.github.west3436.zas.atmos.inline.InlineDeviceEntity;
 import io.github.west3436.zas.atmos.inline.PortedBlock;
 import io.github.west3436.zas.atmos.pipe.PipeBlock;
@@ -38,8 +49,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -72,6 +86,10 @@ public final class MovedDeviceTests {
      * sets them at the destination with their data, and completes.
      */
     private static RelocationResult move(Area a, BoundingBox box, Destination d) {
+        return move(a, box, d, Block.UPDATE_ALL);
+    }
+
+    private static RelocationResult move(Area a, BoundingBox box, Destination d, int flags) {
         ServerLevel level = a.level;
         Map<BlockPos, BlockState> states = new LinkedHashMap<>();
         Map<BlockPos, CompoundTag> data = new LinkedHashMap<>();
@@ -86,9 +104,9 @@ public final class MovedDeviceTests {
         }
         RelocationTicket ticket = Relocations.begin(level, box, MOVER);
         for (BlockPos p : states.keySet()) {
-            level.setBlockAndUpdate(p, Area.AIR);
+            level.setBlock(p, Area.AIR, flags);
         }
-        states.forEach((p, state) -> d.level().setBlockAndUpdate(d.map(p), state.rotate(d.rotation())));
+        states.forEach((p, state) -> d.level().setBlock(d.map(p), state.rotate(d.rotation()), flags));
         data.forEach((p, tag) -> {
             BlockEntity be = d.level().getBlockEntity(d.map(p));
             if (be != null) {
@@ -312,5 +330,168 @@ public final class MovedDeviceTests {
                         && state.getValue(PipeBlock.CONNECTIONS.get(Direction.EAST)),
                 "the pipe at x " + x + " lost an arm " + when + ": " + state);
         h.assertFalse(a.<PipeBlockEntity>entity(x, 2, 2).isOpen(), "the pipe at x " + x + " is open " + when);
+    }
+
+    /**
+     * A block two high, as an airlock or a firelock is, at (x, 1, 2) on a stone block, its device loaded
+     * now, as {@link Area#place} does for a block of one.
+     */
+    private static void placeDoor(Area a, int x, BlockState lower) {
+        a.set(x, 0, 2, Area.STONE);
+        a.set(x, 1, 2, lower);
+        a.set(x, 2, 2, lower.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER));
+        AtmosDevice device = a.entity(x, 1, 2);
+        if (!DeviceTicker.isScheduled(device)) {
+            device.onLoad();
+        }
+    }
+
+    /**
+     * An open airlock moved with its blocks closes itself at the time it would have, though the block
+     * tick it waited for stayed behind (CONT-135, CONT-156). One held open by a redstone block that
+     * moved with it stays open.
+     */
+    @GameTest(template = "empty", timeoutTicks = Area.CHUNK_WAIT_TICKS)
+    public static void cont_156_an_open_airlock_closes_itself_after_a_move(GameTestHelper h) {
+        Area a = new Area(h, 5510);
+        a.forceLoad(true);
+        a.clear(0, 0, 16, 4);
+        long[] closeAt = new long[1];
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(
+                        LoadedBlocks.ticking(a.level, a.abs(1, 1, 2)) && LoadedBlocks.ticking(a.level, a.abs(9, 1, 2)),
+                        "the area doesn't tick yet"))
+                .thenExecute(() -> {
+                    placeDoor(a, 1, AtmosBlocks.AIRLOCK.get().defaultBlockState());
+                    placeDoor(a, 4, AtmosBlocks.AIRLOCK.get().defaultBlockState());
+                    a.set(5, 1, 2, Blocks.REDSTONE_BLOCK.defaultBlockState());
+                    h.assertTrue(
+                            a.get(4, 1, 2).getValue(AirlockBlock.OPEN), "the redstone block didn't open its airlock");
+                    AirlockBlock.setOpen(a.level, a.abs(1, 1, 2), true, null);
+                    RelocationResult moved = move(
+                            a,
+                            BoundingBox.fromCorners(a.abs(0, 0, 2), a.abs(6, 2, 2)),
+                            Destination.offset(a.level, new Vec3i(8, 0, 0)),
+                            QUIET);
+                    h.assertValueEqual(moved.outcome(), RelocationOutcome.MOVED, "the move");
+                    h.assertTrue(a.get(9, 1, 2).getValue(AirlockBlock.OPEN), "the move closed the airlock");
+                    closeAt[0] = a.<AirlockBlockEntity>entity(9, 1, 2).closeAt();
+                    h.assertTrue(closeAt[0] >= 0, "the moved airlock isn't waiting to close");
+                })
+                .thenWaitUntil(() ->
+                        h.assertFalse(a.get(9, 1, 2).getValue(AirlockBlock.OPEN), "the moved airlock is still open"))
+                .thenExecute(() -> {
+                    h.assertTrue(a.level.getGameTime() >= closeAt[0], "the moved airlock closed early");
+                    h.assertTrue(
+                            a.get(12, 1, 2).getValue(AirlockBlock.OPEN), "the airlock held open by redstone closed");
+                    a.clear(0, 0, 16, 4);
+                    a.forceLoad(false);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Three area air controllers in a row and their central controller, moved 2 blocks, so that one
+     * lands where another stood: each keeps its own claim, zone power priority and place in the order,
+     * as does one that stayed behind (CONT-121, CONT-156).
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void cont_156_a_short_move_keeps_each_zones_priority(GameTestHelper h) {
+        Area a = new Area(h, 5511);
+        a.clear(-1, -1, 16, 6);
+        BlockState controller = AtmosBlocks.AREA_AIR_CONTROLLER
+                .get()
+                .defaultBlockState()
+                .setValue(AreaAirControllerBlock.FACING, Direction.SOUTH);
+        for (int x = 1; x <= 5; x += 2) {
+            a.set(x, 1, 0, Area.STONE);
+            a.place(x, 1, 1, controller);
+        }
+        List<BlockPos> console = CentralControllerBlock.parts(a.abs(8, 1, 1), Direction.SOUTH);
+        for (int i = 0; i < console.size(); i++) {
+            a.level.setBlockAndUpdate(
+                    console.get(i),
+                    CentralControllerBlock.part(
+                            AtmosBlocks.CENTRAL_ATMOS_CONTROLLER
+                                    .get()
+                                    .defaultBlockState()
+                                    .setValue(CentralControllerBlock.FACING, Direction.SOUTH),
+                            i));
+        }
+        BlockPos central = a.abs(8, 1, 1);
+        BlockPos apart = a.abs(40, 1, 1);
+        CentralClaims claims = CentralClaims.of(a.level);
+        for (BlockPos p : List.of(a.abs(1, 1, 1), a.abs(3, 1, 1), a.abs(5, 1, 1), apart)) {
+            h.assertTrue(claims.claim(p, central), "claiming " + p);
+        }
+        claims.setPriority(a.abs(1, 1, 1), ZonePriority.CRITICAL);
+        claims.setPriority(a.abs(3, 1, 1), ZonePriority.LOW);
+        claims.setPriority(apart, ZonePriority.CRITICAL);
+
+        RelocationResult moved = move(
+                a,
+                BoundingBox.fromCorners(a.abs(1, 1, 0), a.abs(10, 2, 1)),
+                Destination.offset(a.level, new Vec3i(2, 0, 0)),
+                QUIET);
+        h.assertValueEqual(moved.outcome(), RelocationOutcome.MOVED, "the move");
+        BlockPos centralNow = a.abs(10, 1, 1);
+        h.assertValueEqual(
+                claims.claimedBy(centralNow),
+                List.of(a.abs(3, 1, 1), a.abs(5, 1, 1), a.abs(7, 1, 1), apart),
+                "the moved central controller's claims");
+        h.assertValueEqual(claims.priority(a.abs(3, 1, 1)), ZonePriority.CRITICAL, "the first zone's priority");
+        h.assertValueEqual(claims.priority(a.abs(5, 1, 1)), ZonePriority.LOW, "the second zone's priority");
+        h.assertValueEqual(claims.priority(a.abs(7, 1, 1)), ZonePriority.NORMAL, "the third zone's priority");
+        h.assertValueEqual(claims.priority(apart), ZonePriority.CRITICAL, "the priority of the zone left behind");
+        h.assertTrue(claims.claimedBy(central).isEmpty(), "claims left at the central controller's old place");
+        h.assertTrue(claims.centralOf(a.abs(1, 1, 1)).isEmpty(), "a claim left at the first controller's old place");
+
+        claims.releaseAll(centralNow);
+        a.clear(-1, -1, 16, 6);
+        h.succeed();
+    }
+
+    /**
+     * A firelock closed by a controller that moves with it stays closed: before the controller's first
+     * step where it is now, nothing says the alarm is over (CONT-092, CONT-156).
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void cont_156_a_moved_firelock_keeps_its_alarm(GameTestHelper h) {
+        Area a = new Area(h, 5512);
+        a.clear(-1, -1, 16, 6);
+        placeDoor(a, 1, AtmosBlocks.FIRELOCK.get().defaultBlockState().setValue(FirelockBlock.OPEN, true));
+        a.set(4, 1, 0, TestParts.battery().defaultBlockState());
+        a.place(
+                4,
+                1,
+                1,
+                AtmosBlocks.AREA_AIR_CONTROLLER
+                        .get()
+                        .defaultBlockState()
+                        .setValue(AreaAirControllerBlock.FACING, Direction.SOUTH));
+        AreaAirControllerBlockEntity c = a.entity(4, 1, 1);
+        c.setPreset(ControllerPreset.VACUUM); // so 1 atm of open air is danger 2
+        c.toggleLink(a.abs(1, 1, 2));
+        a.tick();
+        c.step();
+        h.assertTrue(c.alarming(), "the controller isn't at danger 2");
+        h.assertFalse(a.get(1, 1, 2).getValue(FirelockBlock.OPEN), "the alarm didn't close the firelock");
+
+        RelocationResult moved = move(
+                a,
+                BoundingBox.fromCorners(a.abs(0, 0, 0), a.abs(5, 2, 2)),
+                Destination.offset(a.level, new Vec3i(8, 0, 0)),
+                QUIET);
+        h.assertValueEqual(moved.outcome(), RelocationOutcome.MOVED, "the move");
+        FirelockBlockEntity f = a.entity(9, 1, 2);
+        f.step();
+        h.assertTrue(f.alarm(), "the moved firelock isn't alarmed");
+        h.assertFalse(a.get(9, 1, 2).getValue(FirelockBlock.OPEN), "the moved firelock reopened");
+
+        a.set(12, 1, 1, Area.AIR); // the controller is broken: its alarm ends
+        f.step();
+        h.assertTrue(a.get(9, 1, 2).getValue(FirelockBlock.OPEN), "the firelock stayed shut with its controller gone");
+        a.clear(-1, -1, 16, 6);
+        h.succeed();
     }
 }
