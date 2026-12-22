@@ -21,7 +21,9 @@ public final class BreathState {
     private boolean inFluid;
     private long lastCheck = -1;
     private long lastAttempt = -1;
-    private boolean deferred;
+    /** The game ticks a due check has waited for room under the per-tick cap. */
+    private int deferred;
+
     private boolean asked;
     private double carry;
     /** Per gas, the seconds its partial pressure has been at or above each threshold. */
@@ -54,12 +56,17 @@ public final class BreathState {
 
     /** Whether a check fell due but waits for room under the per-tick cap (LIFE-038). */
     public boolean deferred() {
+        return deferred > 0;
+    }
+
+    /** The game ticks a due check has waited for room under the per-tick cap (LIFE-038). */
+    int deferredTicks() {
         return deferred;
     }
 
     /** A due check that the per-tick cap put off to the next tick (LIFE-038). */
     void defer() {
-        deferred = true;
+        deferred++;
     }
 
     /** Whether a check was asked for out of turn ({@link #ask}) and hasn't run yet. */
@@ -69,8 +76,8 @@ public final class BreathState {
 
     /**
      * Asks for a check on the entity's next tick, not at its turn in the interval: for a change that
-     * decides its breath at once, as switching its internals does (LIFE-029). The check still waits
-     * for room under the per-tick cap (LIFE-038).
+     * decides its breath at once, as switching its internals does (LIFE-029). A mob's check still
+     * waits for room under the per-tick cap (LIFE-038).
      */
     void ask() {
         asked = true;
@@ -104,7 +111,7 @@ public final class BreathState {
         this.drain = drain;
         this.inFluid = inFluid;
         this.lastCheck = gameTime;
-        this.deferred = false;
+        this.deferred = 0;
         this.asked = false;
         if (!hypoxic()) {
             carry = 0;
@@ -120,7 +127,7 @@ public final class BreathState {
     void held(long gameTime) {
         this.inFluid = false;
         this.lastCheck = gameTime;
-        this.deferred = false;
+        this.deferred = 0;
         this.asked = false;
     }
 
@@ -130,7 +137,7 @@ public final class BreathState {
      */
     void waited(long gameTime) {
         this.lastAttempt = gameTime;
-        this.deferred = false;
+        this.deferred = 0;
         this.asked = false;
     }
 

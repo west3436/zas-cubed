@@ -25,6 +25,7 @@ import io.github.west3436.zas.engine.flow.FlowImpact;
 import io.github.west3436.zas.engine.flow.FlowSettings;
 import io.github.west3436.zas.life.HazardType;
 import io.github.west3436.zas.life.LifeDamage;
+import io.github.west3436.zas.mixin.FloatingTicksAccessor;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
@@ -1183,6 +1184,34 @@ public final class AirflowTests {
             near(h, stopped.getHealth(), stopped.getMaxHealth(), "the player that stopped in the open");
         }
         h.succeed();
+    }
+
+    /**
+     * A player a flow carries isn't counted as floating, so that a server without {@code
+     * allow-flight} doesn't kick one that a flow holds up for 4 s. One out of the flow's reach, or
+     * sneaking on the ground in it, still is.
+     */
+    @GameTest(template = "empty")
+    public static void a_player_a_flow_carries_isnt_counted_as_floating(GameTestHelper h) {
+        try (Site s = new Site(h, 133)) {
+            s.breach(1);
+            BlockPos hole = s.r.abs(HOLE_X, 1, Z);
+            h.assertValueEqual(floatingAfterATick(s, s.standing(hole, 1.3)), 0, "ticks counted in the flow");
+            h.assertValueEqual(floatingAfterATick(s, s.standing(hole, 30)), 79, "ticks counted far from it");
+            FakePlayer sneaking = s.standing(hole, 1.3);
+            sneaking.setOnGround(true);
+            sneaking.setShiftKeyDown(true);
+            h.assertValueEqual(floatingAfterATick(s, sneaking), 79, "ticks counted sneaking on the ground");
+        }
+        h.succeed();
+    }
+
+    /** The game ticks a player counts as floating for, from 79 of the 80 allowed, after a tick of airflow. */
+    private static int floatingAfterATick(Site s, FakePlayer player) {
+        FloatingTicksAccessor counter = (FloatingTicksAccessor) player.connection;
+        counter.zas$setFloatingTicks(79);
+        Airflow.crawlForTest(s.r.level, player);
+        return counter.zas$floatingTicks();
     }
 
     /**

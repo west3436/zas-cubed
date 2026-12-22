@@ -21,6 +21,19 @@ public final class ZasClientConfig {
     /** Whether mobs and players a breach flings off their feet tumble (CLIENT-029). */
     public static final ModConfigSpec.BooleanValue TUMBLE;
 
+    /** Where the HUD's alerts show (CLIENT-001). */
+    public static final ModConfigSpec.EnumValue<HudSide> HUD_SIDE;
+
+    /** How far down the HUD's alerts are moved, GUI pixels. */
+    public static final ModConfigSpec.IntValue HUD_OFFSET;
+
+    /** The side of the screen the HUD's alerts are on, or no HUD. */
+    public enum HudSide {
+        RIGHT,
+        LEFT,
+        OFF
+    }
+
     /** A display unit for pressure. */
     public enum PressureUnit {
         KPA("kPa", 1.0),
@@ -80,6 +93,15 @@ public final class ZasClientConfig {
         TEMPERATURE_UNIT = builder.comment("The unit temperatures are shown in: KELVIN, CELSIUS or FAHRENHEIT.")
                 .defineEnum("temperature", TemperatureUnit.CELSIUS);
         builder.pop();
+        builder.push("hud");
+        HUD_SIDE = builder.comment(
+                        "The side of the screen the atmosphere alerts are on: RIGHT or LEFT. OFF hides them.")
+                .defineEnum("side", HudSide.RIGHT);
+        HUD_OFFSET = builder.comment(
+                        "Moves the atmosphere alerts down by this many GUI pixels, or up if negative. They stay on",
+                        "the screen.")
+                .defineInRange("offset", 0, -10_000, 10_000);
+        builder.pop();
         builder.push("effects");
         TUMBLE = builder.comment("Mobs and players a breach flings off their feet tumble through the air.")
                 .define("tumble", true);
@@ -97,6 +119,16 @@ public final class ZasClientConfig {
     /** The configured pressure unit; kPa before the config loads, and on a dedicated server. */
     public static PressureUnit pressureUnit() {
         return SPEC.isLoaded() ? PRESSURE_UNIT.get() : PressureUnit.KPA;
+    }
+
+    /** Where the HUD's alerts show; on the right before the config loads. */
+    public static HudSide hudSide() {
+        return SPEC.isLoaded() ? HUD_SIDE.get() : HudSide.RIGHT;
+    }
+
+    /** How far down the HUD's alerts are moved, GUI pixels; 0 before the config loads. */
+    public static int hudOffset() {
+        return SPEC.isLoaded() ? HUD_OFFSET.get() : 0;
     }
 
     /** Whether flung bodies tumble (CLIENT-029); on before the config loads. */

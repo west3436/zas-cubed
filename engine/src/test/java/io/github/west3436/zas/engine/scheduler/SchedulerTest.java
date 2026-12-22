@@ -15,7 +15,9 @@ import io.github.west3436.zas.engine.zone.DissolveGuard;
 import io.github.west3436.zas.engine.zone.ExchangeSettings;
 import io.github.west3436.zas.engine.zone.ZoneSettings;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** The scheduler's timing and phase rules (CORE-040, CORE-041, CORE-046, CORE-048). */
@@ -133,6 +135,23 @@ class SchedulerTest {
         assertThrows(IllegalArgumentException.class, () -> new SchedulerSettings(20, 20));
         assertThrows(IllegalArgumentException.class, () -> new SchedulerSettings(20, 0));
         assertThrows(IllegalArgumentException.class, () -> new SchedulerSettings(1, 0));
+    }
+
+    /**
+     * The first dimension's batches close at the start of each period, and each other's at its own
+     * game tick after it, so that the server thread's work is spread over the period (CORE-047).
+     */
+    @Test
+    void core_047_dimensions_close_at_different_points_of_the_period() {
+        Set<Integer> offsets = new HashSet<>();
+        for (int place = 0; place < 10; place++) {
+            int offset = SchedulerSettings.DEFAULT.offset(place);
+            assertTrue(offset >= 0 && offset < 20, "offset " + offset + " of place " + place);
+            assertTrue(offsets.add(offset), "place " + place + " closes with another, at " + offset);
+        }
+        assertEquals(0, SchedulerSettings.DEFAULT.offset(0));
+        assertEquals(0, new SchedulerSettings(2, 1).offset(0));
+        assertEquals(1, new SchedulerSettings(2, 1).offset(1));
     }
 
     /**
