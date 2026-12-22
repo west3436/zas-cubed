@@ -1846,4 +1846,108 @@ public final class AirlockTests {
             h.succeed();
         });
     }
+
+    // ---- One controller to an airlock (CONT-136, CONT-138) ----------------------------------------
+
+    /**
+     * An airlock that one controller has as a door is refused to another, with a message that says
+     * where the first is, and an armed slot stays armed. Once the first lets go of it, the other can
+     * have it (CONT-138).
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void cont_138_an_airlock_belongs_to_one_controller(GameTestHelper h) {
+        Site s = new Site(h, 6102);
+        run(h, s, () -> {
+            Lock lock = lock(s, true, false);
+            BlockPos inner = lock.inner().getBlockPos();
+            AirlockControllerBlockEntity other = s.place(
+                    9,
+                    2,
+                    1,
+                    AtmosBlocks.AIRLOCK_CONTROLLER
+                            .get()
+                            .defaultBlockState()
+                            .setValue(AirlockControllerBlock.FACING, Direction.SOUTH),
+                    AirlockControllerBlockEntity.class);
+            ItemStack tool = new ItemStack(FrameworkItems.MULTITOOL.get());
+            MultitoolItem.store(tool, s.level, other.getBlockPos());
+            String taken = "item.zas_atmos.multitool.airlock_taken";
+            h.assertValueEqual(key(Multitool.link(tool, s.level, inner)), taken, "linking another's airlock");
+            other.arm(Slot.INNER_DOOR);
+            h.assertValueEqual(key(Multitool.link(tool, s.level, inner)), taken, "linking it to an armed slot");
+            h.assertValueEqual(other.armed(), Slot.INNER_DOOR, "the armed slot");
+            h.assertTrue(other.slotOf(inner) == null, "the second controller has the airlock");
+            assertSlots(h, lock, "after another controller asked for the inner airlock");
+
+            h.assertValueEqual(lock.controller().toggleLink(s.level, inner), LinkResult.UNLINKED, "letting go of it");
+            h.assertValueEqual(other.toggleLink(s.level, inner), LinkResult.LINKED, "linking it once it is free");
+            h.assertValueEqual(other.slotOf(inner), Slot.INNER_DOOR, "its slot");
+            h.assertValueEqual(lock.controller().toggleLink(s.level, inner), LinkResult.TAKEN, "linking it back");
+            AirlockBlock.setBolted(s.level, inner, true);
+            s.cycle(lock.inner());
+            h.assertTrue(bolted(s, 4, 2), "a bolted airlock with its controller there came unbolted");
+        });
+    }
+
+    /**
+     * An airlock whose controller is broken while the airlock is unloaded unbolts once it is loaded
+     * again (CONT-136). While the controller stands, the airlock stays bolted across the unload.
+     */
+    @GameTest(template = "empty", batch = TIMED, timeoutTicks = Area.CHUNK_WAIT_TICKS)
+    public static void cont_136_an_airlock_unbolts_if_its_controller_went_while_it_was_unloaded(GameTestHelper h) {
+        Site s = new Site(h, 6103);
+        // Six chunks east, out of what holds the controller, so its chunk unloads once its ticket goes.
+        int x = 6 * 16 + 2;
+        BlockPos far = s.abs(x, 1, 2);
+        int nearX = s.origin.getX() >> 4;
+        int farX = far.getX() >> 4;
+        int z = s.origin.getZ() >> 4;
+        s.level.setChunkForced(nearX, z, true);
+        s.level.setChunkForced(farX, z, true);
+        s.clear();
+        s.set(2, 2, 0, Site.STONE);
+        AirlockControllerBlockEntity controller = s.place(
+                2,
+                2,
+                1,
+                AtmosBlocks.AIRLOCK_CONTROLLER
+                        .get()
+                        .defaultBlockState()
+                        .setValue(AirlockControllerBlock.FACING, Direction.SOUTH),
+                AirlockControllerBlockEntity.class);
+        s.set(x, 0, 2, Site.STONE);
+        airlock(s, x, 2, Direction.EAST, false);
+        h.assertValueEqual(controller.toggleLink(s.level, far), LinkResult.LINKED, "linking the airlock");
+        AirlockBlock.setBolted(s.level, far, true);
+        s.level.setChunkForced(farX, z, false);
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertFalse(s.level.isLoaded(far), "the airlock's chunk is loaded"))
+                .thenExecute(() -> s.level.setChunkForced(farX, z, true))
+                .thenWaitUntil(() -> h.assertTrue(airlockSteps(s, far), "the airlock isn't back"))
+                .thenExecute(() -> {
+                    ((AirlockBlockEntity) s.level.getBlockEntity(far)).step();
+                    h.assertTrue(bolted(s, x, 2), "it came unbolted with its controller there");
+                    s.level.setChunkForced(farX, z, false);
+                })
+                .thenWaitUntil(() -> h.assertFalse(s.level.isLoaded(far), "the airlock's chunk is loaded"))
+                .thenExecute(() -> {
+                    s.set(2, 2, 1, Site.AIR); // the controller is broken
+                    s.level.setChunkForced(farX, z, true);
+                })
+                .thenWaitUntil(() -> h.assertTrue(airlockSteps(s, far), "the airlock isn't back"))
+                .thenExecute(() -> {
+                    ((AirlockBlockEntity) s.level.getBlockEntity(far)).step();
+                    h.assertFalse(bolted(s, x, 2), "still bolted with its controller gone");
+                    s.set(x, 1, 2, Site.AIR);
+                    s.set(x, 0, 2, Site.AIR);
+                    s.clear();
+                    s.level.setChunkForced(nearX, z, false);
+                    s.level.setChunkForced(farX, z, false);
+                })
+                .thenSucceed();
+    }
+
+    private static boolean airlockSteps(Site s, BlockPos pos) {
+        return s.level.isLoaded(pos) && s.level.getBlockEntity(pos) instanceof AirlockBlockEntity a && a.stepping();
+    }
 }

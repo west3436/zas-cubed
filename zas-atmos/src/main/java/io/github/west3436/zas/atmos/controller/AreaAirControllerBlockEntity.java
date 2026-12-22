@@ -65,7 +65,8 @@ import org.jetbrains.annotations.Nullable;
  *   <li>Keeps its zone pinned: it pins the zone at its own cell when it loads, and again whenever
  *       that cell has no zone or a zone it hasn't pinned, so a room sealed after it was placed
  *       forms its zone then (CONT-110). It unpins when removed.
- *   <li>Pays its own draw; without it, it is unpowered and does nothing else.
+ *   <li>Pays its own draw; without it, it is unpowered and does nothing else. Its danger level falls
+ *       as it would in good air, so a missed payment or two doesn't end an alarm.
  *   <li>Rates its zone's air (CONT-040) and updates its danger level (CONT-046). A breach is danger
  *       2 at once ({@link BreachAlarm}, CONT-043), and so is a triggered fire alarm it covers
  *       ({@link FireAlarmBlockEntity}, CONT-044).
@@ -175,7 +176,7 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
 
     @Override
     protected void atmosTick(ServerLevel level) {
-        boolean wasAlarming = alarming();
+        boolean wasAlarming = hasReading() && alarming();
         pull(level);
         sample = Atmospheres.at(level, airPoint());
         keepPinned(level);
@@ -186,7 +187,10 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
         coverage();
         if (!powered) {
             demand = fullBill(own, covered);
-            danger.reset();
+            if (danger.level() > 0) {
+                danger.update(0);
+                setChanged();
+            }
             breachCheck.reset();
             breach = false;
             fire = false;
@@ -396,9 +400,17 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
         return false;
     }
 
-    /** Whether it is powered and at danger 2, so the firelocks it covers close (CONT-043). */
+    /**
+     * Whether it is at danger 2, so the firelocks it covers close (CONT-043). Without power it stays so
+     * for {@link DangerLevel#FALL_READINGS} atmos ticks.
+     */
     public boolean alarming() {
-        return powered && danger.level() >= 2;
+        return danger.level() >= 2;
+    }
+
+    /** Whether it could read its air at its last step, so what it says of its alarm is so; false until one. */
+    public boolean hasReading() {
+        return sample != null && sample.state() != AtmosphereState.UNRESOLVED;
     }
 
     /**
