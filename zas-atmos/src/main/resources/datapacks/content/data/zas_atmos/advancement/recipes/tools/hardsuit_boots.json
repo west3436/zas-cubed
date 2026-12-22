@@ -1,0 +1,46 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "zas_atmos:hardsuit_boots"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:plasteel_sheet"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "zas_atmos:softsuit_boots"
+    }
+  ],
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_softsuit_boots": {
+      "conditions": {
+        "items": [
+          {
+            "items": "zas_atmos:softsuit_boots"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "zas_atmos:hardsuit_boots"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_softsuit_boots"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "zas_atmos:hardsuit_boots"
+    ]
+  }
+}

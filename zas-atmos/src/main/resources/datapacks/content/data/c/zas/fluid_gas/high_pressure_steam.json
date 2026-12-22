@@ -1,5 +1,6 @@
 {
   "gas": "zas:water_vapor",
   "temperature": "fluid",
-  "min_temperature": 383
+  "min_temperature": 383,
+  "one_way": true
 }

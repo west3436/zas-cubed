@@ -13,14 +13,22 @@ import io.github.west3436.zas.atmos.registry.MovedItems;
 import io.github.west3436.zas.atmos.tool.FireExtinguisherItem;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import net.minecraft.advancements.Advancement;
+import net.minecraft.advancements.AdvancementHolder;
+import net.minecraft.advancements.Criterion;
+import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+import net.minecraft.advancements.critereon.RecipeUnlockedTrigger;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -333,6 +341,59 @@ public final class RecipeTests {
         }
         h.assertTrue(failed.isEmpty(), failed.size() + " recipes don't craft: " + failed);
         h.assertValueEqual(taking, 40, "the mod's recipes that take a crafting component");
+        h.succeed();
+    }
+
+    /**
+     * Every recipe of the mod unlocks in the recipe book, as vanilla's do: an advancement gives it to
+     * whoever has one of its ingredients, or was given the recipe. Where the game rule {@code
+     * doLimitedCrafting} is on, a recipe that no advancement unlocks can't be crafted.
+     */
+    @SuppressWarnings("removal") // a server player, which advancements need
+    @GameTest(template = "empty")
+    public static void recipes_unlock_in_the_recipe_book(GameTestHelper h) {
+        Map<ResourceLocation, Advancement> unlocking = new HashMap<>();
+        for (AdvancementHolder holder :
+                h.getLevel().getServer().getAdvancements().getAllAdvancements()) {
+            holder.value().rewards().recipes().forEach(id -> unlocking.put(id, holder.value()));
+        }
+        List<String> wrong = new ArrayList<>();
+        for (RecipeHolder<?> r : modRecipes(h)) {
+            Advancement advancement = unlocking.get(r.id());
+            if (advancement == null) {
+                wrong.add(r.id() + " has no advancement");
+                continue;
+            }
+            boolean byRecipe = false;
+            boolean byIngredient = false;
+            for (Criterion<?> criterion : advancement.criteria().values()) {
+                byRecipe |= criterion.triggerInstance() instanceof RecipeUnlockedTrigger.TriggerInstance t
+                        && t.recipe().equals(r.id());
+                byIngredient |= criterion.triggerInstance() instanceof InventoryChangeTrigger.TriggerInstance t
+                        && r.value().getIngredients().stream()
+                                .flatMap(i -> Arrays.stream(i.getItems()))
+                                .anyMatch(s -> t.items().stream().anyMatch(item -> item.test(s)));
+            }
+            if (!byRecipe || !byIngredient) {
+                wrong.add(r.id() + "'s advancement isn't earned by "
+                        + (byRecipe ? "an ingredient of it" : "being given the recipe"));
+            }
+        }
+        h.assertTrue(wrong.isEmpty(), wrong.size() + " recipes don't unlock: " + wrong);
+
+        // And it works: copper in a player's inventory unlocks the pipe, and not what a pipe unlocks.
+        ServerPlayer player = h.makeMockServerPlayerInLevel();
+        ResourceLocation pipe = ZasAtmosMod.id("pipe");
+        ResourceLocation gauge = ZasAtmosMod.id("gauge");
+        player.inventoryMenu.broadcastChanges();
+        h.assertFalse(player.getRecipeBook().contains(pipe), "a new player knows the pipe's recipe");
+        player.getInventory().add(new ItemStack(Items.COPPER_INGOT));
+        player.inventoryMenu.broadcastChanges();
+        boolean knowsPipe = player.getRecipeBook().contains(pipe);
+        boolean knowsGauge = player.getRecipeBook().contains(gauge);
+        h.getLevel().getServer().getPlayerList().remove(player);
+        h.assertTrue(knowsPipe, "copper doesn't unlock the pipe's recipe");
+        h.assertFalse(knowsGauge, "copper unlocks the gauge's recipe, which a pipe should");
         h.succeed();
     }
 

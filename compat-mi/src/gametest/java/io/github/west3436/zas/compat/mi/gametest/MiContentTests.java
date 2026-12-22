@@ -148,19 +148,17 @@ public final class MiContentTests {
 
     /**
      * High-pressure steam is water vapour at 383 K, ten degrees above its plain steam, which its
-     * fluid doesn't say. So water vapour from plain steam goes back as plain steam, and as
-     * high-pressure steam only once heated to 383 K, when it tries that first.
+     * fluid doesn't say. Water vapour goes back as plain steam however hot it is, never as
+     * high-pressure steam: that would sell a little heat for eight times the steam's energy.
      */
     @GameTest(template = "empty")
     public static void compat_093_high_pressure_steam_is_hotter_than_steam(GameTestHelper h) {
         Spot s = new Spot(h, 4);
         Fluid steam = s.fluid("steam");
-        Fluid high = s.fluid("high_pressure_steam");
         h.assertValueEqual(mapped(s, "high_pressure_steam").gas(), WATER_VAPOR, "high-pressure steam's gas");
         s.close(arrives(s, "high_pressure_steam"), 383, "high-pressure steam's temperature");
         h.assertValueEqual(leaving(WATER_VAPOR, 373.15), List.of(steam), "what water vapour at boiling leaves as");
-        List<Fluid> hot = leaving(WATER_VAPOR, 383);
-        h.assertTrue(hot.indexOf(high) == 0 && hot.contains(steam), "what water vapour at 383 K leaves as: " + hot);
+        h.assertValueEqual(leaving(WATER_VAPOR, 2000), List.of(steam), "what hot water vapour leaves as");
         h.succeed();
     }
 }

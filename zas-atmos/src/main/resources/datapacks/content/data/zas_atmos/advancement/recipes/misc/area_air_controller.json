@@ -1,0 +1,62 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "zas_atmos:area_air_controller"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:capacitor"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:console_screen"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:electronics"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:scanning_module"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:subspace_ansible"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:subspace_transmitter"
+    }
+  ],
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_electronics": {
+      "conditions": {
+        "items": [
+          {
+            "items": "ss13_framework:electronics"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "zas_atmos:area_air_controller"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_electronics"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "zas_atmos:area_air_controller"
+    ]
+  }
+}

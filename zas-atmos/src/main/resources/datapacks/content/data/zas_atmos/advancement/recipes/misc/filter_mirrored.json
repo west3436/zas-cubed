@@ -1,0 +1,42 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "zas_atmos:filter"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "zas_atmos:filter_mirrored"
+    }
+  ],
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_filter": {
+      "conditions": {
+        "items": [
+          {
+            "items": "zas_atmos:filter"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "zas_atmos:filter_mirrored"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_filter"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "zas_atmos:filter_mirrored"
+    ]
+  }
+}
