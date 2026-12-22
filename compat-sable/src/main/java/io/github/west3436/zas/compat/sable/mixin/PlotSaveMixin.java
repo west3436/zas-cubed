@@ -3,6 +3,7 @@ package io.github.west3436.zas.compat.sable.mixin;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import dev.ryanhcode.sable.sublevel.plot.ServerLevelPlot;
 import io.github.west3436.zas.compat.sable.PlotAir;
+import io.github.west3436.zas.compat.sable.SableHooks;
 import net.minecraft.nbt.CompoundTag;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -20,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin(value = ServerLevelPlot.class, remap = false)
 abstract class PlotSaveMixin {
-    @ModifyReturnValue(method = "save", at = @At("RETURN"))
+    @ModifyReturnValue(method = SableHooks.SAVE_PLOT, at = @At("RETURN"))
     private CompoundTag zas$saveTheAir(CompoundTag saved) {
         return PlotAir.saving((ServerLevelPlot) (Object) this, saved);
     }

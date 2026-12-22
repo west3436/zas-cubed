@@ -6,6 +6,7 @@ import io.github.west3436.zas.provider.PointResolver;
 import net.minecraft.server.level.ServerLevel;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.LevelEvent;
 
@@ -46,6 +47,8 @@ public final class SableCompat {
                 PlotAir.watch(level);
             }
         });
+        // Every mod is constructed by then, so Sable's classes can load.
+        modBus.addListener((FMLLoadCompleteEvent e) -> e.enqueueWork(SableHooks::warnIfMissing));
         active = true;
     }
 
