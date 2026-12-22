@@ -21,6 +21,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * The heat phase of the atmos tick (phase 5): conduction through zone boundaries, heat sources
@@ -36,12 +37,15 @@ import java.util.Set;
  * linked through that block (HEAT-013). A block of U 0 has an infinite resistance: a line that
  * crosses one ends there and makes no link, so it neither conducts nor radiates (HEAT-019).
  *
- * <p><b>Resolution.</b> A link to a cell is resolved each time membership changes: the cell's zone,
- * or the ambient if it is unzoned. A zone's links to sources become a total conductance and a
- * weighted temperature, and its links to the ground and an ambient with gas a total conductance to
- * the ambient, whose temperature each step reads, so a change of temperature needs no resolution
- * (ENV-017); links to an unzoned cell in a vacuum ambient radiate (HEAT-004); links between two
- * zones become one conductance per pair, the mean of what each side found, so the pair is symmetric.
+ * <p><b>Resolution.</b> A link to a cell is resolved to the cell's zone, or to the ambient if it
+ * is unzoned, and again only when the link is rebuilt, a cell joins or leaves a zone in the
+ * section it leads to, or that section's chunk loads or unloads: a link to an unzoned cell in an
+ * unloaded chunk carries nothing, since its room may have left memory with the chunk. A zone's
+ * links to sources become a total conductance and a weighted temperature, and its links to the
+ * ground and an ambient with gas a total conductance to the ambient, whose temperature each step
+ * reads, so a change of temperature needs no resolution (ENV-017); links to an unzoned cell in a
+ * vacuum ambient radiate (HEAT-004); links between two zones become one conductance per pair, the
+ * mean of what each side found, so the pair is symmetric.
  *
  * <p><b>The step.</b> Each zone moves toward its reservoirs, then each pair exchanges, by the exact
  * exponential steps of {@link HeatMath}, so nothing overshoots (HEAT-006) and pairs conserve
@@ -75,7 +79,19 @@ final class Conduction implements MembershipListener {
     private double[] transmittance;
 
     private final Map<Long, ZoneLinks> links = new HashMap<>();
+    /** What each zone's links resolve to, until they or the zones they lead to change. */
+    private final Map<Long, Ends> ends = new HashMap<>();
+    /** Per section, the zones in {@link #ends} with links to cells in it. */
+    private final Map<Long, Set<Long>> leadInto = new HashMap<>();
+
     private final Set<Long> dirty = new HashSet<>();
+    /** Sections where cells joined or left a zone, or whose chunk loaded or unloaded, since the last resolution. */
+    private final Set<Long> movedSections = new HashSet<>();
+    /** The last key added to {@link #movedSections}: a zone's cells come a section at a time. */
+    private long lastMoved;
+    /** Zones that took in another's cells since the last resolution. */
+    private final Set<Long> mergedInto = new HashSet<>();
+
     private final List<Long> changedBlocks = new ArrayList<>();
     /** Sections that entered or left the mirror this tick. */
     private final List<Long> changedSections = new ArrayList<>();
@@ -84,6 +100,7 @@ final class Conduction implements MembershipListener {
     private Resolved resolved;
     private boolean resolvedForVacuum;
     private long resolutions;
+    private long zoneResolutions;
 
     /** Zone pairs that exchanged heat in the last tick, as {@code {a, b}}, a < b. */
     private final List<long[]> exchanged = new ArrayList<>();
@@ -107,13 +124,24 @@ final class Conduction implements MembershipListener {
 
     @Override
     public void cellAdded(long cell, Zone zone, double volume) {
-        dirty.add(zone.id());
-        membershipChanged = true;
+        cellMoved(cell, zone);
     }
 
     @Override
     public void cellRemoved(long cell, Zone zone, double volume) {
+        cellMoved(cell, zone);
+    }
+
+    private void cellMoved(long cell, Zone zone) {
         dirty.add(zone.id());
+        sectionMoved(SectionKeys.sectionOfBlockKey(naming.position(cell)));
+    }
+
+    private void sectionMoved(long section) {
+        if (section != lastMoved || movedSections.isEmpty()) {
+            movedSections.add(section);
+            lastMoved = section;
+        }
         membershipChanged = true;
     }
 
@@ -127,6 +155,7 @@ final class Conduction implements MembershipListener {
     public void zoneMerged(Zone from, Zone into) {
         dirty.add(from.id());
         dirty.add(into.id());
+        mergedInto.add(into.id());
         membershipChanged = true;
     }
 
@@ -148,6 +177,11 @@ final class Conduction implements MembershipListener {
         changedSections.add(key);
     }
 
+    /** The chunk of a section in the mirror loaded or unloaded this tick. */
+    void sectionLoadingChanged(long key) {
+        sectionMoved(key);
+    }
+
     /** The zone pairs that exchanged heat in the last tick, {@code {a, b}} with a < b. */
     List<long[]> exchanged() {
         return exchanged;
@@ -164,6 +198,30 @@ final class Conduction implements MembershipListener {
      */
     void tick(HeatSettings heat, double dt, Ambient ambient) {
         exchanged.clear();
+        if (!heat.enabled()) {
+            // Nothing is kept up to date for a phase that doesn't run: everything is found again when it
+            // is turned on.
+            forget();
+            return;
+        }
+        step(refresh(heat, ambient), dt, ambient);
+    }
+
+    /** Forgets every link, and what has changed since they were found. */
+    private void forget() {
+        links.clear();
+        ends.clear();
+        leadInto.clear();
+        dirty.clear();
+        movedSections.clear();
+        mergedInto.clear();
+        changedBlocks.clear();
+        changedSections.clear();
+        resolved = null;
+    }
+
+    /** Brings the links and what they resolve to up to date. Tests call it too, to compare the two. */
+    Resolved refresh(HeatSettings heat, Ambient ambient) {
         if (settings == null || heat.changesLinks(settings)) {
             settings = heat;
             transmittance = new double[palette.size()];
@@ -171,8 +229,7 @@ final class Conduction implements MembershipListener {
                 double u = palette.geometry(id).transmittance();
                 transmittance[id] = Double.isNaN(u) ? heat.fallbackTransmittance() : u;
             }
-            links.clear();
-            membershipChanged = true;
+            forget();
         }
         settings = heat;
         if (transmittance.length < palette.size()) {
@@ -184,27 +241,56 @@ final class Conduction implements MembershipListener {
                 transmittance[id] = Double.isNaN(u) ? heat.fallbackTransmittance() : u;
             }
         }
-        if (!heat.enabled()) {
-            // Keep tracking, so links are right when it is turned on again.
-            markChangedZones();
-            return;
-        }
         markChangedZones();
-        boolean relinked = false;
         for (long id : dirty) {
             links.remove(id);
-            relinked = true;
+            forgetEnds(id);
         }
         dirty.clear();
+        for (long id : mergedInto) {
+            // Links to the cells it took in still name the zone they were in.
+            for (long section : membership.sections(id)) {
+                movedSections.add(section);
+            }
+        }
+        mergedInto.clear();
+        for (long section : movedSections) {
+            Set<Long> leading = leadInto.get(section);
+            if (leading != null) {
+                for (long id : leading.toArray(new Long[0])) {
+                    forgetEnds(id);
+                }
+            }
+        }
+        movedSections.clear();
         // Only whether the ambient has gas decides what a link resolves to. Its temperature is read
         // each step, so an ambient changing every tick costs no resolution (ENV-017).
-        if (relinked || membershipChanged || resolved == null || ambient.isVacuum() != resolvedForVacuum) {
-            resolved = resolve(ambient);
+        if (membershipChanged || resolved == null || ambient.isVacuum() != resolvedForVacuum) {
+            if (ambient.isVacuum() != resolvedForVacuum) {
+                ends.clear();
+                leadInto.clear();
+            }
+            resolved = resolve(ambient.isVacuum());
             resolvedForVacuum = ambient.isVacuum();
             resolutions++;
             membershipChanged = false;
         }
-        step(resolved, dt, ambient);
+        return resolved;
+    }
+
+    /** What a zone's links resolve to is found again at the next resolution. */
+    private void forgetEnds(long zone) {
+        Ends e = ends.remove(zone);
+        if (e == null) {
+            return;
+        }
+        for (long section : e.sections()) {
+            Set<Long> leading = leadInto.get(section);
+            leading.remove(zone);
+            if (leading.isEmpty()) {
+                leadInto.remove(section);
+            }
+        }
     }
 
     /** Marks the zones near this tick's changed blocks and the sections that came and went. */
@@ -446,7 +532,7 @@ final class Conduction implements MembershipListener {
      * are its heat sources, a conductance and a weighted temperature, and the ambient's conductance,
      * which holds at any ambient temperature.
      */
-    private record Resolved(
+    record Resolved(
             long[] zones,
             double[] sourceG,
             double[] sourceGT,
@@ -457,122 +543,195 @@ final class Conduction implements MembershipListener {
             long[] pairB,
             double[] pairG) {}
 
-    private Resolved resolve(Ambient ambient) {
+    /**
+     * What one zone's links resolve to: its reservoirs, its radiating walls in order of U, and its half
+     * of the conductance to each zone it shares walls with.
+     *
+     * @param far the other zones, ascending
+     * @param halves per other zone, half of each link's conductance, in the order of the links
+     * @param sections the sections of the cells the links lead to
+     */
+    private record Ends(
+            double sourceG,
+            double sourceGT,
+            double ambientG,
+            double[] radiatingU,
+            double[] radiatingArea,
+            long[] far,
+            double[][] halves,
+            long[] sections) {}
+
+    private Ends endsOf(Zone zone, boolean vacuum) {
+        Ends e = ends.get(zone.id());
+        if (e == null) {
+            e = resolve(zone, linksOf(zone), vacuum);
+            zoneResolutions++;
+            ends.put(zone.id(), e);
+            for (long section : e.sections()) {
+                leadInto.computeIfAbsent(section, k -> new HashSet<>()).add(zone.id());
+            }
+        }
+        return e;
+    }
+
+    private Ends resolve(Zone z, ZoneLinks l, boolean vacuum) {
+        double toAmbient = l.groundG();
+        double[] radiatingU = new double[4];
+        double[] radiatingA = new double[4];
+        int radiating = 0;
+        // The other zones in id order, each with its links' halves in the order of the links.
+        TreeMap<Long, double[]> halves = new TreeMap<>();
+        Map<Long, Integer> counts = new HashMap<>();
+        Set<Long> sections = new HashSet<>();
+        for (int k = 0; k < l.cells().length; k++) {
+            long section = SectionKeys.sectionOfBlockKey(naming.position(l.cells()[k]));
+            sections.add(section);
+            Zone far = graph.zoneOf(l.cells()[k]);
+            if (far == z || (far == null && mirror.isUnloaded(section))) {
+                continue;
+            }
+            double ua = l.cellU()[k] * l.cellArea()[k];
+            if (far == null) {
+                if (vacuum) {
+                    // Grouped by U: a few distinct values, so a linear search.
+                    int r = 0;
+                    while (r < radiating && radiatingU[r] != l.cellU()[k]) {
+                        r++;
+                    }
+                    if (r == radiating) {
+                        if (r == radiatingU.length) {
+                            radiatingU = Arrays.copyOf(radiatingU, 2 * r);
+                            radiatingA = Arrays.copyOf(radiatingA, 2 * r);
+                        }
+                        radiatingU[r] = l.cellU()[k];
+                        radiatingA[r] = 0;
+                        radiating++;
+                    }
+                    radiatingA[r] += l.cellArea()[k];
+                } else {
+                    toAmbient += ua;
+                }
+            } else {
+                int n = counts.merge(far.id(), 1, Integer::sum);
+                double[] h = halves.get(far.id());
+                if (h == null || h.length < n) {
+                    h = h == null ? new double[8] : Arrays.copyOf(h, 2 * h.length);
+                    halves.put(far.id(), h);
+                }
+                h[n - 1] = ua / 2;
+            }
+        }
+        // In order of U, so the sum over them doesn't depend on the order links were found.
+        Integer[] order = new Integer[radiating];
+        for (int r = 0; r < radiating; r++) {
+            order[r] = r;
+        }
+        double[] us = radiatingU;
+        Arrays.sort(order, (x, y) -> Double.compare(us[x], us[y]));
+        double[] radU = new double[radiating];
+        double[] radA = new double[radiating];
+        for (int r = 0; r < radiating; r++) {
+            radU[r] = radiatingU[order[r]];
+            radA[r] = radiatingA[order[r]];
+        }
+        long[] far = new long[halves.size()];
+        double[][] halfG = new double[far.length][];
+        int i = 0;
+        for (Map.Entry<Long, double[]> e : halves.entrySet()) {
+            far[i] = e.getKey();
+            halfG[i++] = Arrays.copyOf(e.getValue(), counts.get(e.getKey()));
+        }
+        long[] into = new long[sections.size()];
+        i = 0;
+        for (long key : sections) {
+            into[i++] = key;
+        }
+        return new Ends(l.sourceG(), l.sourceGT(), toAmbient, radU, radA, far, halfG, into);
+    }
+
+    private Resolved resolve(boolean vacuum) {
         int n = graph.zoneCount();
         long[] zones = new long[n];
+        Ends[] of = new Ends[n];
         double[] srcG = new double[n];
         double[] srcGT = new double[n];
         double[] ambG = new double[n];
         double[][] radU = new double[n][];
         double[][] radA = new double[n][];
-        // Each side's half of a pair's conductance, in the order found: zones in id order, then links.
-        long[] halfA = new long[64];
-        long[] halfB = new long[64];
-        double[] halfG = new double[64];
-        int halves = 0;
-        boolean vacuum = ambient.isVacuum();
-        double[] radiatingU = new double[8];
-        double[] radiatingA = new double[8];
         int i = 0;
+        int found = 0;
         for (Zone z : graph.zones()) {
+            Ends e = endsOf(z, vacuum);
             zones[i] = z.id();
-            ZoneLinks l = linksOf(z);
-            double toAmbient = l.groundG();
-            int radiating = 0;
-            for (int k = 0; k < l.cells().length; k++) {
-                Zone far = graph.zoneOf(l.cells()[k]);
-                if (far == z) {
-                    continue;
-                }
-                double ua = l.cellU()[k] * l.cellArea()[k];
-                if (far == null) {
-                    if (vacuum) {
-                        // Grouped by U: a few distinct values, so a linear search.
-                        int r = 0;
-                        while (r < radiating && radiatingU[r] != l.cellU()[k]) {
-                            r++;
-                        }
-                        if (r == radiating) {
-                            if (r == radiatingU.length) {
-                                radiatingU = Arrays.copyOf(radiatingU, 2 * r);
-                                radiatingA = Arrays.copyOf(radiatingA, 2 * r);
-                            }
-                            radiatingU[r] = l.cellU()[k];
-                            radiatingA[r] = 0;
-                            radiating++;
-                        }
-                        radiatingA[r] += l.cellArea()[k];
-                    } else {
-                        toAmbient += ua;
-                    }
-                } else {
-                    // Each side finds the pair; the conductance is the mean of what they found.
-                    if (halves == halfA.length) {
-                        halfA = Arrays.copyOf(halfA, 2 * halves);
-                        halfB = Arrays.copyOf(halfB, 2 * halves);
-                        halfG = Arrays.copyOf(halfG, 2 * halves);
-                    }
-                    halfA[halves] = Math.min(z.id(), far.id());
-                    halfB[halves] = Math.max(z.id(), far.id());
-                    halfG[halves] = ua / 2;
-                    halves++;
-                }
-            }
-            srcG[i] = l.sourceG();
-            srcGT[i] = l.sourceGT();
-            ambG[i] = toAmbient;
-            // In order of U, so the sum over them doesn't depend on the order links were found.
-            Integer[] order = new Integer[radiating];
-            for (int r = 0; r < radiating; r++) {
-                order[r] = r;
-            }
-            double[] us = radiatingU;
-            Arrays.sort(order, (x, y) -> Double.compare(us[x], us[y]));
-            radU[i] = new double[radiating];
-            radA[i] = new double[radiating];
-            for (int r = 0; r < radiating; r++) {
-                radU[i][r] = radiatingU[order[r]];
-                radA[i][r] = radiatingA[order[r]];
-            }
+            of[i] = e;
+            srcG[i] = e.sourceG();
+            srcGT[i] = e.sourceGT();
+            ambG[i] = e.ambientG();
+            radU[i] = e.radiatingU();
+            radA[i] = e.radiatingArea();
+            found += e.far().length;
             i++;
         }
-        links.keySet().removeIf(id -> graph.zone(id) == null);
-        // Pairs in (lower id, higher id) order; each pair's halves summed in the order found (a
-        // stable sort keeps it).
-        Integer[] order = new Integer[halves];
-        for (int h = 0; h < halves; h++) {
-            order[h] = h;
-        }
-        long[] ka = halfA;
-        long[] kb = halfB;
-        Arrays.sort(order, (x, y) -> {
-            int c = Long.compare(ka[x], ka[y]);
-            return c != 0 ? c : Long.compare(kb[x], kb[y]);
-        });
-        long[] pa = new long[halves];
-        long[] pb = new long[halves];
-        double[] pg = new double[halves];
-        int p = -1;
-        for (int h = 0; h < halves; h++) {
-            int o = order[h];
-            if (p < 0 || pa[p] != halfA[o] || pb[p] != halfB[o]) {
-                p++;
-                pa[p] = halfA[o];
-                pb[p] = halfB[o];
+        // Each side finds the pair; the conductance is the mean of what they found. First, for each
+        // zone, the zones of higher id that found it, ascending, and where it is among theirs.
+        int[] start = new int[n + 1];
+        for (int hi = 0; hi < n; hi++) {
+            for (long far : of[hi].far()) {
+                if (far < zones[hi]) {
+                    start[Arrays.binarySearch(zones, far) + 1]++;
+                }
             }
-            pg[p] += halfG[o];
         }
-        int count = p + 1;
+        for (int k = 0; k < n; k++) {
+            start[k + 1] += start[k];
+        }
+        int[] next = Arrays.copyOf(start, n);
+        int[] finder = new int[start[n]];
+        int[] place = new int[start[n]];
+        for (int hi = 0; hi < n; hi++) {
+            long[] far = of[hi].far();
+            for (int k = 0; k < far.length && far[k] < zones[hi]; k++) {
+                int slot = next[Arrays.binarySearch(zones, far[k])]++;
+                finder[slot] = hi;
+                place[slot] = k;
+            }
+        }
+        // Then the pairs in (lower id, higher id) order, each summing the lower side's halves and then
+        // the higher side's.
+        long[] pa = new long[found];
+        long[] pb = new long[found];
+        double[] pg = new double[found];
+        int p = 0;
+        for (int lo = 0; lo < n; lo++) {
+            long[] far = of[lo].far();
+            int k = 0;
+            while (k < far.length && far[k] < zones[lo]) {
+                k++;
+            }
+            int b = start[lo];
+            while (k < far.length || b < start[lo + 1]) {
+                long own = k < far.length ? far[k] : Long.MAX_VALUE;
+                long back = b < start[lo + 1] ? zones[finder[b]] : Long.MAX_VALUE;
+                double g = 0;
+                if (own <= back) {
+                    for (double h : of[lo].halves()[k]) {
+                        g += h;
+                    }
+                    k++;
+                }
+                if (back <= own) {
+                    for (double h : of[finder[b]].halves()[place[b]]) {
+                        g += h;
+                    }
+                    b++;
+                }
+                pa[p] = zones[lo];
+                pb[p] = Math.min(own, back);
+                pg[p++] = g;
+            }
+        }
         return new Resolved(
-                zones,
-                srcG,
-                srcGT,
-                ambG,
-                radU,
-                radA,
-                Arrays.copyOf(pa, count),
-                Arrays.copyOf(pb, count),
-                Arrays.copyOf(pg, count));
+                zones, srcG, srcGT, ambG, radU, radA, Arrays.copyOf(pa, p), Arrays.copyOf(pb, p), Arrays.copyOf(pg, p));
     }
 
     // ---- The step -------------------------------------------------------------------------
@@ -687,9 +846,24 @@ final class Conduction implements MembershipListener {
         return linksOf(zone);
     }
 
-    /** For tests: how many times every zone's links have been resolved (ENV-017). */
+    /** For tests: how many times what the links resolve to has been brought up to date (ENV-017). */
     long resolutions() {
         return resolutions;
+    }
+
+    /** For tests: how many times one zone's links have been resolved. */
+    long zoneResolutions() {
+        return zoneResolutions;
+    }
+
+    /** For tests: how many changes wait for the next heat phase. */
+    int pendingChanges() {
+        return dirty.size() + movedSections.size() + mergedInto.size() + changedBlocks.size() + changedSections.size();
+    }
+
+    /** For tests: one over the same zones and sections that has found nothing yet. */
+    Conduction afresh() {
+        return new Conduction(graph, mirror, palette, naming, membership);
     }
 
     /** For the bench: how many zones have cached links. */

@@ -270,7 +270,7 @@ class HeatTest {
         sim.world.room(X, Y, Z, X, Y, Z);
         add(sim, X, Y, Z, 30, 350);
         sim.steps(3);
-        long resolutions = sim.engine.heatResolutions();
+        long resolutions = sim.engine.conduction().resolutions();
         for (int tick = 1; tick <= 20; tick++) {
             double scale = 1 + tick * 0.01;
             TreeMap<String, Double> pressures = new TreeMap<>();
@@ -278,15 +278,164 @@ class HeatTest {
             sim.world.ambient = new Ambient(pressures, 293.15 + tick);
             sim.step();
         }
-        assertEquals(resolutions, sim.engine.heatResolutions(), "with gas throughout");
+        assertEquals(resolutions, sim.engine.conduction().resolutions(), "with gas throughout");
         for (int tick = 1; tick <= 5; tick++) {
             sim.world.ambient = Ambient.vacuum(100 + tick);
             sim.step();
         }
-        assertEquals(resolutions + 1, sim.engine.heatResolutions(), "turning to vacuum, then staying one");
+        assertEquals(resolutions + 1, sim.engine.conduction().resolutions(), "turning to vacuum, then staying one");
         sim.world.ambient = Ambient.STANDARD_AIR;
         sim.step();
-        assertEquals(resolutions + 2, sim.engine.heatResolutions(), "with gas again");
+        assertEquals(resolutions + 2, sim.engine.conduction().resolutions(), "with gas again");
+    }
+
+    /**
+     * Four by four rooms, sharing walls of several blocks one and two thick, in chunks that come and go:
+     * what the heat phase keeps between ticks equals the same found afresh, whatever changes.
+     */
+    @Test
+    void links_kept_between_ticks_equal_ones_found_afresh() {
+        Random random = new Random(11);
+        int[] blocks = {AIR, AIR, SOLID, WOOD, INSULATOR, NONE, LAVA, PANE};
+        Sim sim = sim(Ambient.STANDARD_AIR, AIR);
+        long away = 0;
+        ChunkRecord saved = null;
+        for (int i = 0; i < 4; i++) {
+            for (int j = 0; j < 4; j++) {
+                sim.world.room(5 * i, 70, 5 * j, 5 * i + 3, 72, 5 * j + 2);
+                add(sim, 5 * i, 70, 5 * j, 50 + random.nextInt(200), 200 + random.nextInt(300));
+            }
+        }
+        sim.steps(2);
+        for (int tick = 0; tick < 400; tick++) {
+            for (int n = random.nextInt(3); n > 0; n--) {
+                int x = random.nextInt(21) - 1;
+                int y = 69 + random.nextInt(5);
+                int z = random.nextInt(20) - 1;
+                sim.world.set(x, y, z, blocks[random.nextInt(blocks.length)]);
+            }
+            if (tick % 40 == 15) {
+                away = SectionKeys.chunk(random.nextInt(2), random.nextInt(2));
+                saved = sim.unload(away);
+            } else if (tick % 40 == 25) {
+                sim.load(away, saved);
+            }
+            if (tick % 100 == 50) {
+                sim.world.ambient = tick % 200 == 50 ? Ambient.VACUUM : Ambient.STANDARD_AIR;
+            }
+            sim.step();
+            HeatCaches.assertFresh(sim, "tick " + tick);
+        }
+    }
+
+    /** A room that forms beside another, in a tick a chunk elsewhere unloads in, is found through their wall. */
+    @Test
+    void links_follow_a_zone_that_forms_as_a_chunk_elsewhere_unloads() {
+        Sim sim = sim(Ambient.VACUUM, INSULATOR);
+        sim.world.set(X - 1, Y, Z, AIR).set(X, Y, Z, SOLID).set(X + 1, Y, Z, AIR);
+        sim.world.set(80 + X, Y, Z, AIR); // in chunk (5, 0), so sections of (6, 0) are mirrored too
+        add(sim, X - 1, Y, Z, 30, 400);
+        add(sim, X + 1, Y, Z, 30, 400);
+        add(sim, 80 + X, Y, Z, 30, 400);
+        sim.steps(3);
+        sim.pipeline.reset(SectionKeys.block(X + 1, Y, Z), -1, "test");
+        sim.steps(2);
+        assertNull(sim.zoneAt(X + 1, Y, Z), "the room wasn't reset");
+        HeatCaches.assertFresh(sim, "after the reset");
+        sim.unload(SectionKeys.chunk(6, 0));
+        add(sim, X + 1, Y, Z, 30, 400);
+        sim.step();
+        assertNotNull(sim.zoneAt(X + 1, Y, Z), "the room didn't form again");
+        HeatCaches.assertFresh(sim, "after the unload");
+    }
+
+    /** A block changing in one of 64 rooms has only the links into its section resolved again. */
+    @Test
+    void a_change_resolves_only_the_links_of_the_rooms_around_it() {
+        Sim sim = sim(Ambient.STANDARD_AIR, SOLID);
+        for (int i = 0; i < 8; i++) {
+            for (int j = 0; j < 8; j++) {
+                sim.world.box(8 * i, 70, 8 * j, 8 * i + 6, 72, 8 * j + 6, AIR);
+                add(sim, 8 * i, 70, 8 * j, 1000, 250 + 10 * i + j);
+            }
+        }
+        sim.steps(3);
+        Conduction heat = sim.engine.conduction();
+        long resolutions = heat.resolutions();
+        long before = heat.zoneResolutions();
+        sim.world.set(19, 71, 19, WOOD); // in a section with 4 rooms, and 12 around them
+        sim.step();
+        assertEquals(resolutions + 1, heat.resolutions());
+        long resolved = heat.zoneResolutions() - before;
+        assertTrue(resolved > 0 && resolved <= 16, "rooms resolved: " + resolved);
+        HeatCaches.assertFresh(sim, "after the change");
+    }
+
+    /** With conduction off, zones that come and go leave nothing behind for the phase that doesn't run. */
+    @Test
+    void changes_dont_pile_up_while_conduction_is_off() {
+        Sim sim = sim(Ambient.VACUUM, AIR).withoutHeat();
+        sim.world.room(X, Y, Z, X + 1, Y, Z);
+        for (int i = 0; i < 20; i++) {
+            add(sim, X, Y, Z, 30, 350);
+            sim.step();
+            assertNotNull(sim.zoneAt(X, Y, Z), "no zone");
+            sim.pipeline.reset(SectionKeys.block(X, Y, Z), -1, "test");
+            sim.world.set(X + 1, Y, Z, i % 2 == 0 ? SOLID : AIR);
+            sim.step();
+            assertNull(sim.zoneAt(X, Y, Z), "the zone wasn't reset");
+        }
+        assertEquals(0, sim.engine.conduction().pendingChanges());
+
+        sim.settings = sim.settings.withHeat(HeatSettings.DEFAULT);
+        add(sim, X, Y, Z, 30, 350);
+        sim.step();
+        HeatCaches.assertFresh(sim, "turned on again");
+    }
+
+    /**
+     * Rooms in a vacuum with nothing leading out, their outer walls of U 0: whatever is built and broken
+     * between them, the energy of their gas stays what it was, and so does the gas. The walls between
+     * them are 2 by 2, or three of their blocks in a row would lead to the ground (HEAT-011).
+     */
+    @Test
+    void energy_is_conserved_among_rooms_nothing_leads_out_of() {
+        Random random = new Random(5);
+        Sim sim = sim(Ambient.VACUUM, NONE);
+        int[] walls = {AIR, SOLID, WOOD, NONE, PANE};
+        double gas = 0;
+        double energy = 0;
+        for (int i = 0; i < 4; i++) {
+            sim.world.box(4 * i, 70, 0, 4 * i + 2, 71, 1, AIR).box(4 * i + 3, 70, 0, 4 * i + 3, 71, 1, SOLID);
+            double moles = 20 + random.nextInt(400);
+            double temperature = 150 + random.nextInt(600);
+            add(sim, 4 * i, 70, 0, moles, temperature);
+            gas += moles;
+            energy += moles * CV_N2 * temperature;
+        }
+        sim.world.box(15, 70, 0, 15, 71, 1, NONE);
+        int least = Integer.MAX_VALUE;
+        int most = 0;
+        for (int tick = 0; tick < 600; tick++) {
+            sim.step();
+            if (tick % 3 == 0) {
+                // Only between two rooms: a block broken where no room is would leave a hollow with no
+                // zone, which walls radiate into as they do into space (HEAT-004).
+                int x = 4 * random.nextInt(3) + 3;
+                sim.world.set(x, 70 + random.nextInt(2), random.nextInt(2), walls[random.nextInt(walls.length)]);
+            }
+            double gasNow = 0;
+            double energyNow = 0;
+            for (ZoneView z : sim.snapshot().zones()) {
+                gasNow += z.moles(N2);
+                energyNow += heatCapacity(z) * z.temperature();
+            }
+            least = Math.min(least, sim.snapshot().zoneCount());
+            most = Math.max(most, sim.snapshot().zoneCount());
+            assertEquals(gas, gasNow, 1e-9 * gas, "the gas at tick " + tick);
+            assertEquals(energy, energyNow, 1e-9 * energy, "the energy at tick " + tick);
+        }
+        assertTrue(least < most, "no room merged or split");
     }
 
     /**
@@ -366,6 +515,57 @@ class HeatTest {
         heat(sim, 16, Y, Z, false, 1e5);
         sim.steps(20);
         assertTrue(sim.zoneAt(14, Y, Z).temperature() < 399, "the wall conducts nothing any more");
+    }
+
+    /**
+     * HEAT-011: the same with a third room, which the unloaded chunk's border cuts, keeping room b's section
+     * in memory. Its cells have no zone there, but that doesn't make them open air.
+     */
+    @Test
+    void heat_011_a_wall_into_an_unloaded_chunk_kept_for_another_zone_carries_no_heat() {
+        Sim sim = sim(Ambient.VACUUM, INSULATOR);
+        sim.world.set(14, Y, Z, AIR).set(15, Y, Z, SOLID).set(16, Y, Z, AIR);
+        sim.world.box(30, Y, Z, 33, Y, Z, AIR); // in chunks (1, 0) and (2, 0)
+        add(sim, 14, Y, Z, 30, 400);
+        add(sim, 16, Y, Z, 30, 400);
+        add(sim, 31, Y, Z, 30, 400);
+        sim.steps(3);
+        long chunk = SectionKeys.chunk(1, 0);
+        ChunkRecord saved = sim.unload(chunk);
+        sim.steps(20);
+        assertNull(sim.zoneAt(16, Y, Z), "room b is still in memory");
+        assertTrue(sim.engine.mirror().contains(SectionKeys.sectionOfBlock(16, Y, Z)), "its section wasn't kept");
+        assertEquals(400, sim.zoneAt(14, Y, Z).temperature(), 1e-3, "room a radiated through the wall");
+
+        sim.load(chunk, saved);
+        sim.steps(3);
+        heat(sim, 16, Y, Z, false, 1e5);
+        sim.steps(20);
+        assertTrue(sim.zoneAt(14, Y, Z).temperature() < 399, "the wall conducts nothing any more");
+    }
+
+    /**
+     * ENV-006, HEAT-011: a wall to the open air in an unloaded chunk whose section is kept carries nothing
+     * while the chunk is away, and conducts again once it is back, with no zone changing there.
+     */
+    @Test
+    void heat_011_a_wall_to_open_air_conducts_again_once_its_chunk_is_back() {
+        Sim sim = sim(Ambient.vacuum(250), INSULATOR);
+        sim.world.set(14, Y, Z, AIR).set(15, Y, Z, SOLID).set(16, Y, Z, AIR);
+        sim.world.box(30, Y, Z, 33, Y, Z, AIR);
+        add(sim, 14, Y, Z, 30, 400);
+        add(sim, 31, Y, Z, 30, 400);
+        sim.steps(3);
+        long chunk = SectionKeys.chunk(1, 0);
+        ChunkRecord saved = sim.unload(chunk);
+        sim.step();
+        double away = sim.zoneAt(14, Y, Z).temperature();
+        assertTrue(away < 400 - 1e-3, "the wall radiates");
+        sim.steps(20);
+        assertEquals(away, sim.zoneAt(14, Y, Z).temperature(), 1e-3, "it radiated while the chunk was away");
+        sim.load(chunk, saved);
+        sim.steps(20);
+        assertTrue(sim.zoneAt(14, Y, Z).temperature() < away - 1e-2, "it doesn't radiate any more");
     }
 
     private static Ambient withTemperature(Ambient ambient, double temperature) {

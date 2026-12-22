@@ -1,5 +1,6 @@
 package io.github.west3436.zas.engine.scheduler;
 
+import io.github.west3436.zas.engine.Face;
 import io.github.west3436.zas.engine.GeometryPalette;
 import io.github.west3436.zas.engine.SectionKeys;
 import io.github.west3436.zas.engine.SectionSnapshot;
@@ -16,10 +17,14 @@ import io.github.west3436.zas.engine.classify.WorldLimits;
 import io.github.west3436.zas.engine.zone.ZoneGraph;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.LongConsumer;
 import java.util.function.LongPredicate;
+import java.util.function.Predicate;
 
 /**
  * The classifier used in game: bounded enclosure detection ({@code engine.classify}) over the
@@ -43,9 +48,10 @@ import java.util.function.LongPredicate;
  *       and a region reaching missing sections is held and classified again each tick until it
  *       resolves (GEO-026). Once every section it still lacks is in an unloaded chunk, its zones
  *       are {@linkplain #heldZones() held}, and the scheduler pauses them (GEO-030) until it
- *       classifies, through any rounds of fetching after the chunks load. While loaded sections
- *       are still being fetched, the opening counts as an ambient connection, as before. A held
- *       region that no zone opens onto any more is dropped.
+ *       classifies, through any rounds of fetching after the chunks load. Until one of those chunks
+ *       loads, or something changes where its fill went, a fill would find the same, so none runs.
+ *       While loaded sections are still being fetched, the opening counts as an ambient connection,
+ *       as before. A held region that no zone opens onto any more is dropped.
  *   <li>A block change that puts a cell found open in doubt may have closed the way out far from any
  *       zone, so such a cell is classified again if a zone opens onto it: if that's a pocket now, it
  *       joins the zone (GEO-023). Until that's known the zone goes on as it was: a region that can't
@@ -86,8 +92,10 @@ public final class EnclosureClassifier implements Classifier {
     private final EnclosureFill fill;
     private final BreachResolver breaches;
     private final OpenCells open = new OpenCells();
-    /** Seeds of breaches held at missing sections, classified again each tick. */
+    /** Seeds of breaches held at missing sections, classified again at the next chance. */
     private long[] held = new long[0];
+    /** Breaches held at unloaded chunks alone, whose zones are paused: left alone until a fill could find more. */
+    private final List<Stalled> stalled = new ArrayList<>();
     /**
      * Regions found open and then put in doubt, that a zone opens onto and that reach sections the mirror
      * lacks. They're left alone until one of those is in a loaded chunk.
@@ -170,6 +178,7 @@ public final class EnclosureClassifier implements Classifier {
     @Override
     public void sectionChanged(long section) {
         open.sectionChanged(section);
+        reopen(s -> s.reaches(section));
     }
 
     @Override
@@ -177,7 +186,7 @@ public final class EnclosureClassifier implements Classifier {
         int x = SectionKeys.chunkX(chunk);
         int z = SectionKeys.chunkZ(chunk);
         for (int y = sections.minSectionY(); y <= sections.maxSectionY(); y++) {
-            open.sectionChanged(SectionKeys.section(x, y, z));
+            sectionChanged(SectionKeys.section(x, y, z));
         }
     }
 
@@ -186,6 +195,7 @@ public final class EnclosureClassifier implements Classifier {
         topology.limits(limits);
         loaded.limits(limits);
         open.clear();
+        reopen(s -> true);
         held = Arrays.stream(held)
                 .filter(s -> topology.inWorld(CellIds.x(s), CellIds.y(s), CellIds.z(s)))
                 .toArray();
@@ -203,6 +213,7 @@ public final class EnclosureClassifier implements Classifier {
             return;
         }
         fill.setMaxCells(maxCells);
+        reopen(s -> true);
         if (maxCells > was) {
             open.clear();
         }
@@ -245,7 +256,7 @@ public final class EnclosureClassifier implements Classifier {
 
     @Override
     public void afterGeometry(ZoneGraph graph, long[] refreshedCells, LongConsumer requestSection) {
-        long[] seeds = union(BreachResolver.breachSeeds(graph, topology, refreshedCells), held);
+        long[] seeds = BreachResolver.breachSeeds(graph, topology, refreshedCells);
         List<Doubted> stillDoubted = new ArrayList<>();
         long[] inDoubt = new long[0];
         if (++ticksSinceDoubtCheck >= DOUBT_CHECK_TICKS) {
@@ -262,20 +273,28 @@ public final class EnclosureClassifier implements Classifier {
             }
         }
         doubted = stillDoubted;
+        if (!stalled.isEmpty()) {
+            reopen(s -> loadedOnly(s.missing()).length > 0 || s.lostZone(graph));
+            for (long seed : union(seeds, inDoubt)) {
+                reopen(s -> s.sections().contains(sectionOf(seed)));
+            }
+        }
+        seeds = union(seeds, held);
         long[] all = union(seeds, inDoubt);
         fetching = false;
-        fetchingZones = new long[0];
         long[] previouslyHeld = heldZones;
-        heldZones = new long[0];
-        pausingSeeds = new long[0];
-        if (all.length == 0) {
-            held = new long[0];
-            return;
-        }
         List<Long> stillHeld = new ArrayList<>();
         java.util.TreeSet<Long> pausedBy = new java.util.TreeSet<>();
         java.util.TreeSet<Long> pausing = new java.util.TreeSet<>();
         java.util.TreeSet<Long> waiting = new java.util.TreeSet<>();
+        for (Stalled s : stalled) {
+            for (long z : s.zones()) {
+                pausing.add(z);
+            }
+            for (long seed : s.seeds()) {
+                pausedBy.add(seed);
+            }
+        }
         for (Breach b : breaches.classify(graph, loaded, topology, all)) {
             if (b instanceof Breach.Hold hold) {
                 if (hold.zones().length == 0) {
@@ -289,15 +308,20 @@ public final class EnclosureClassifier implements Classifier {
                     }
                     continue;
                 }
-                for (long s : hold.seeds()) {
-                    stillHeld.add(s);
+                long[] fetch = loadedOnly(hold.missingSections());
+                if (fetch.length == 0 && hold.reachedSections().length > 0) {
+                    stalled.add(new Stalled(
+                            hold.seeds(), hold.zones(), hold.missingSections(), setOf(hold.reachedSections())));
+                } else {
+                    for (long s : hold.seeds()) {
+                        stillHeld.add(s);
+                    }
                 }
                 if (sections.isUnloaded(sectionOf(hold.seeds()[0]))) {
                     // The seed waits for its chunk. It doesn't pause the zone beside it, any more than
                     // a face into an unloaded chunk does, so the zone can take in what changed there.
                     continue;
                 }
-                long[] fetch = loadedOnly(hold.missingSections());
                 for (long k : fetch) {
                     requestSection.accept(k);
                     fetching = true;
@@ -349,6 +373,57 @@ public final class EnclosureClassifier implements Classifier {
     /** A region put in doubt: its seeds, and the sections it reached that the mirror lacks. */
     private record Doubted(long[] seeds, long[] missing) {}
 
+    /**
+     * A breach held at unloaded chunks alone: its seeds, the zones that open onto it, the sections it
+     * reached that the mirror lacks, and those of the cells its fill visited.
+     */
+    private record Stalled(long[] seeds, long[] zones, long[] missing, Set<Long> sections) {
+        /** Whether a block changed in a section can change the region: it holds some of it, or borders it. */
+        boolean reaches(long section) {
+            if (sections.contains(section)) {
+                return true;
+            }
+            int x = SectionKeys.x(section);
+            int y = SectionKeys.y(section);
+            int z = SectionKeys.z(section);
+            for (Face f : Face.values()) {
+                if (sections.contains(SectionKeys.section(x + f.dx(), y + f.dy(), z + f.dz()))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /** Whether one of the zones, which are walls to the fill, is gone. */
+        boolean lostZone(ZoneGraph graph) {
+            for (long id : zones) {
+                if (graph.zone(id) == null) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /** Has the stalled breaches that {@code changed} accepts classified again, as other held ones are. */
+    private void reopen(Predicate<Stalled> changed) {
+        for (Iterator<Stalled> it = stalled.iterator(); it.hasNext(); ) {
+            Stalled s = it.next();
+            if (changed.test(s)) {
+                held = union(held, s.seeds());
+                it.remove();
+            }
+        }
+    }
+
+    private static Set<Long> setOf(long[] values) {
+        Set<Long> out = new HashSet<>();
+        for (long v : values) {
+            out.add(v);
+        }
+        return out;
+    }
+
     private static long[] union(long[] a, long[] b) {
         if (b.length == 0) {
             return a;
@@ -379,7 +454,51 @@ public final class EnclosureClassifier implements Classifier {
 
     @Override
     public long[] unresolvedSeeds() {
-        return held.clone();
+        long[] seeds = held.clone();
+        for (Stalled s : stalled) {
+            seeds = union(seeds, s.seeds());
+        }
+        return seeds;
+    }
+
+    /** The sections of the breaches held at unloaded chunks, so that one takes a single fill when they load. */
+    @Override
+    public boolean keeps(long section) {
+        for (Stalled s : stalled) {
+            if (s.sections().contains(section)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean awaits(long chunk) {
+        for (Stalled s : stalled) {
+            if (anyIn(s.missing(), chunk)) {
+                return true;
+            }
+        }
+        for (Doubted d : doubted) {
+            if (anyIn(d.missing(), chunk)) {
+                return true;
+            }
+        }
+        for (long seed : held) {
+            if (SectionKeys.chunkOf(sectionOf(seed)) == chunk) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean anyIn(long[] keys, long chunk) {
+        for (long k : keys) {
+            if (SectionKeys.chunkOf(k) == chunk) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

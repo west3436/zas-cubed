@@ -3,9 +3,8 @@
  * snapshots ({@link io.github.west3436.zas.engine.classify.SectionTopology}, with ids from {@link
  * io.github.west3436.zas.engine.classify.CellIds}), the bounded fill ({@link
  * io.github.west3436.zas.engine.classify.EnclosureFill}), turning enclosed regions into zones
- * ({@link io.github.west3436.zas.engine.classify.EnclosureZones}), breach resolution ({@link
- * io.github.west3436.zas.engine.classify.BreachResolver}) and the operations held while a
- * classification is pending ({@link io.github.west3436.zas.engine.classify.PendingClassifications}).
+ * ({@link io.github.west3436.zas.engine.classify.EnclosureZones}) and breach resolution ({@link
+ * io.github.west3436.zas.engine.classify.BreachResolver}).
  *
  * <p>Everything here is pure engine logic on read-only views; the scheduler owns the section
  * mirror and decides when to classify.
