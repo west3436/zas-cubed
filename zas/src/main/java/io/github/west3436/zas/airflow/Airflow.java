@@ -47,6 +47,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -261,6 +262,11 @@ public final class Airflow {
                     && e.getTarget().level() instanceof ServerLevel level
                     && flung(level, e.getTarget())) {
                 send(player, new TumblePayload(e.getTarget().getId(), true));
+            }
+        });
+        gameBus.addListener((LevelEvent.Unload e) -> {
+            if (e.getLevel() instanceof ServerLevel level) {
+                STATES.remove(level.dimension()); // it holds the entities it carries, and so the level
             }
         });
         gameBus.addListener((ServerStoppedEvent e) -> {

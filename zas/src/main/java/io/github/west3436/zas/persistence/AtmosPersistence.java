@@ -2,6 +2,8 @@ package io.github.west3436.zas.persistence;
 
 import com.mojang.logging.LogUtils;
 import io.github.west3436.zas.engine.SectionKeys;
+import java.math.BigDecimal;
+import java.math.MathContext;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -71,6 +73,9 @@ public final class AtmosPersistence {
     private static final Map<ServerLevel, Map<Long, byte[]>> OUTGOING = new IdentityHashMap<>();
     private static final Map<ServerLevel, Store> STORES = new IdentityHashMap<>();
     private static final Map<ResourceKey<Level>, Set<Long>> LOADED = new ConcurrentHashMap<>();
+    /** How many of the last warnings of each kind are kept for tests. */
+    private static final int KEPT_WARNINGS = 256;
+
     private static final List<String> WARNINGS = new CopyOnWriteArrayList<>();
     private static final List<String> DROPPED = new CopyOnWriteArrayList<>();
 
@@ -152,10 +157,17 @@ public final class AtmosPersistence {
                 + SectionKeys.chunkZ(chunk) + "] of " + dimension.location() + " is unreadable (" + reason
                 + "); its cells are reset to unzoned";
         LOGGER.warn(message);
-        WARNINGS.add(message);
+        keep(WARNINGS, message);
     }
 
-    /** Every corruption warning logged since the server started, oldest first. For GameTests. */
+    private static void keep(List<String> warnings, String line) {
+        warnings.add(line);
+        while (warnings.size() > KEPT_WARNINGS) {
+            warnings.removeFirst();
+        }
+    }
+
+    /** The last corruption warnings logged since the server started, oldest first. For GameTests. */
     public static List<String> corruptionWarnings() {
         return List.copyOf(WARNINGS);
     }
@@ -169,10 +181,26 @@ public final class AtmosPersistence {
     public static void warnDroppedGas(ResourceKey<Level> dimension, String message) {
         String line = "[" + dimension.location() + "] " + message;
         LOGGER.warn(line);
-        DROPPED.add(line);
+        keep(DROPPED, line);
     }
 
-    /** Every dropped-gas warning logged since the server started, oldest first. For GameTests. */
+    /**
+     * Logs that gas on its way into a dimension was dropped because the gas registry doesn't define it
+     * (CORE-016), as {@link #warnDroppedGas(ResourceKey, String)} does for gas saved in a chunk.
+     *
+     * @param where where the gas was, and who brought it
+     */
+    public static void warnDroppedGas(ResourceKey<Level> dimension, String gas, double moles, String where) {
+        String amount = new BigDecimal(moles)
+                .round(new MathContext(6))
+                .stripTrailingZeros()
+                .toPlainString();
+        warnDroppedGas(
+                dimension,
+                "Dropped " + amount + " mol of " + gas + ", which the gas registry doesn't define: " + where);
+    }
+
+    /** The last dropped-gas warnings logged since the server started, oldest first. For GameTests. */
     public static List<String> droppedGasWarnings() {
         return List.copyOf(DROPPED);
     }

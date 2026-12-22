@@ -26,6 +26,7 @@ import io.github.west3436.zas.config.ZasCommonConfig;
 import io.github.west3436.zas.config.ZasServerConfig;
 import io.github.west3436.zas.engine.conservation.ConservationReport;
 import io.github.west3436.zas.engine.conservation.LedgerCategory;
+import io.github.west3436.zas.engine.scheduler.SchedulerSettings;
 import io.github.west3436.zas.engine.zone.ExchangeSettings;
 import io.github.west3436.zas.life.HazardLevels;
 import io.github.west3436.zas.life.HazardProfile;
@@ -633,6 +634,34 @@ public final class LiveConfigTests {
             h.assertTrue(ticks >= 9 && ticks <= 12, "41 game ticks at a period of 4 ran " + ticks + " atmos ticks");
             h.succeed();
         });
+    }
+
+    /**
+     * A period no longer than the apply delay keeps the period and cuts the delay to fit, with one
+     * warning, rather than falling back to the defaults.
+     */
+    @GameTest(template = "empty", batch = PERIOD_BATCH)
+    public static void ops_016_a_short_period_cuts_the_apply_delay(GameTestHelper h) {
+        int period = ZasServerConfig.PERIOD_TICKS.get();
+        int delay = ZasServerConfig.APPLY_DELAY_TICKS.get();
+        List<String> warnings;
+        try (AmbientProviderTests.Warnings log = new AmbientProviderTests.Warnings(ZasServerConfig.class.getName())) {
+            warnings = log.messages;
+            ZasServerConfig.APPLY_DELAY_TICKS.set(10);
+            for (int shorter : new int[] {10, 5, 2}) {
+                ZasServerConfig.PERIOD_TICKS.set(shorter);
+                h.assertValueEqual(
+                        ZasServerConfig.scheduler(), new SchedulerSettings(shorter, shorter - 1), "the timing");
+                h.assertValueEqual(Atmospheres.periodTicks(), shorter, "the period the API gives");
+            }
+            ZasServerConfig.PERIOD_TICKS.set(11);
+            h.assertValueEqual(ZasServerConfig.scheduler(), new SchedulerSettings(11, 10), "a timing that fits");
+        } finally {
+            ZasServerConfig.PERIOD_TICKS.set(period);
+            ZasServerConfig.APPLY_DELAY_TICKS.set(delay);
+        }
+        h.assertValueEqual(warnings.size(), 3, "warnings, one per period: " + warnings);
+        h.succeed();
     }
 
     /** Runs a step after a delay; if it fails, puts things back first, so later tests aren't affected. */

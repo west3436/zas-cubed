@@ -77,4 +77,24 @@ subprojects {
             config.setText("[content]\nenabled = ${!contentOff}\n", 'UTF-8')
         }
     }
+
+    // Everything an adapter's run needs, built and downloaded, without starting its server. The
+    // Adapter tests workflow's first job runs this for each row (scripts/adapter_dependencies.py).
+    if (name.startsWith('compat-')) {
+        tasks.register('prepareAdapterRun') {
+            description = "Gets runAdapterGameTestServer's files ready, without starting the server."
+            def run = tasks.named('runAdapterGameTestServer').get()
+            def needed = run.inputs.files
+            dependsOn run.taskDependencies
+            // Asking for the files downloads them.
+            doLast { logger.lifecycle("${run.path} needs ${needed.files.size()} files.") }
+        }
+    }
+
+    // A nested jar's version range prefers the version we build with, which Gradle takes whenever the
+    // range holds it, so the list of versions it asks the repository for changes nothing. Asked every
+    // day, as by default, that list was what Maven Central refused CI most often.
+    configurations.matching { it.name == 'jarJar' }.configureEach {
+        resolutionStrategy.cacheDynamicVersionsFor(365, 'days')
+    }
 }

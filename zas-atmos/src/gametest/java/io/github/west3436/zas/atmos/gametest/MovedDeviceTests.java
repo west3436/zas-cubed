@@ -24,17 +24,25 @@ import io.github.west3436.zas.atmos.controller.ZonePriority;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
 import io.github.west3436.zas.atmos.firelock.FirelockBlock;
 import io.github.west3436.zas.atmos.firelock.FirelockBlockEntity;
+import io.github.west3436.zas.atmos.inline.InlineDeviceEntity;
+import io.github.west3436.zas.atmos.inline.PortedBlock;
 import io.github.west3436.zas.atmos.pipe.PipeBlock;
 import io.github.west3436.zas.atmos.pipe.PipeBlockEntity;
 import io.github.west3436.zas.atmos.pipe.PipeCapBlock;
+import io.github.west3436.zas.atmos.pipe.PipeNetwork;
 import io.github.west3436.zas.atmos.pipe.PipeNodeEntity;
 import io.github.west3436.zas.atmos.registry.AtmosBlocks;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -230,6 +238,88 @@ public final class MovedDeviceTests {
         a.close(after.network().gas().moles(CO2), 500, "carbon dioxide in the moved run");
         h.assertValueEqual(after.network().members().size(), 6, "the moved run's nodes");
         h.succeed();
+    }
+
+    /**
+     * A ship cut out of a base with a device, or the pipe beside it, on the other side of the cut
+     * (CONT-156): every block with pipe ports of its own, pumps, filters, mixers, the electrolyzer and
+     * the circulator, with a capped pipe on each port and gas in each network, loses the device alone to
+     * a mover, or the pipe alone. What moved and what stayed hold what the networks held between them.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void cont_156_a_network_cut_by_a_move_keeps_its_total(GameTestHelper h) {
+        Area a = new Area(h, 5502);
+        int devices = 0;
+        for (Block block : BuiltInRegistries.BLOCK) {
+            if (block instanceof PortedBlock ported) {
+                devices++;
+                for (boolean quiet : new boolean[] {true, false}) {
+                    cut(a, block, ported, true, quiet);
+                    cut(a, block, ported, false, quiet);
+                }
+            }
+        }
+        h.assertTrue(devices >= 6, "only " + devices + " blocks have ports");
+        h.succeed();
+    }
+
+    /** Moves a device out of its networks, or the pipe on its first port, and counts the gas after. */
+    private static void cut(Area a, Block block, PortedBlock ported, boolean device, boolean quiet) {
+        GameTestHelper h = a.h;
+        a.clear(-4, -4, 4, 4);
+        a.clear(-4, 11, 4, 19);
+        BlockPos centre = a.abs(0, 2, 0);
+        a.place(0, 2, 0, block.defaultBlockState());
+        List<Direction> faces = ported.portFaces(a.level.getBlockState(centre));
+        List<BlockPos> parts = new ArrayList<>();
+        parts.add(centre);
+        for (Direction d : faces) {
+            a.place(d.getStepX(), 2, d.getStepZ(), GasDeviceTests.pipe());
+            a.place(2 * d.getStepX(), 2, 2 * d.getStepZ(), cap(d.getOpposite()));
+            parts.add(centre.relative(d));
+            parts.add(centre.relative(d, 2));
+        }
+        InlineDeviceEntity entity = a.entity(0, 2, 0);
+        double total = 0;
+        for (int i = 0; i < faces.size(); i++) {
+            PipeNetwork net = entity.port(i).network();
+            h.assertValueEqual(net.members().size(), 3, block + "'s port, pipe and cap");
+            net.gas().add(new GasParcel(Map.of(CO2, 100.0 * (i + 1)), T));
+            total += 100.0 * (i + 1);
+        }
+
+        BlockPos moves = device ? centre : parts.get(1);
+        Destination d = Destination.offset(a.level, new Vec3i(0, 0, 15));
+        BoundingBox box = BoundingBox.fromCorners(moves, moves);
+        RelocationResult moved;
+        if (quiet) {
+            RelocationTicket ticket = Relocations.begin(a.level, box, MOVER);
+            moveOne(a.level, moves, d);
+            moved = a.settle(Relocations.complete(ticket, d));
+        } else {
+            moved = move(a, box, d);
+        }
+        String what = block + (device ? " moved" : "'s pipe moved") + (quiet ? ", neighbours not told" : "");
+        h.assertValueEqual(moved.outcome(), RelocationOutcome.MOVED, what);
+
+        Set<PipeNetwork> networks = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (BlockPos part : parts) {
+            BlockEntity be = a.level.getBlockEntity(part.equals(moves) ? d.map(part) : part);
+            if (be instanceof InlineDeviceEntity e) {
+                for (int i = 0; i < faces.size(); i++) {
+                    networks.add(e.port(i).network());
+                }
+            } else if (be instanceof PipeNodeEntity node) {
+                networks.add(node.network());
+            } else {
+                h.fail(what + ": no part for " + part);
+            }
+        }
+        double after = 0;
+        for (PipeNetwork net : networks) {
+            after += net.gas().moles(CO2);
+        }
+        a.close(after, total, what + ": carbon dioxide on both sides");
     }
 
     /** Checks the pipe at (x, 2, 2) still joins along x on both sides, and has no open end. */

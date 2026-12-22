@@ -14,6 +14,7 @@ import io.github.west3436.zas.api.atmosphere.ZoneId;
 import io.github.west3436.zas.atmos.config.AtmosServerConfig;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
 import io.github.west3436.zas.atmos.power.PoweredPart;
+import io.github.west3436.zas.atmos.power.StepPayment;
 import io.github.west3436.zas.atmos.registry.AtmosBlockEntities;
 import io.github.west3436.zas.atmos.vent.VentBlockEntity;
 import io.github.west3436.zas.atmos.vent.VentFlow;
@@ -137,6 +138,7 @@ public class AirlockControllerBlockEntity extends AtmosDevice
 
     private final DevicePower power =
             new DevicePower(PowerChannel.ENVIRONMENT, PowerPriority.HIGH, this::currentDraw, this::now);
+    private final StepPayment payment = new StepPayment(power);
     /** What fills each slot, by {@link Slot#ordinal}. A door's is the airlock's origin. */
     private final BlockPos[] slots = new BlockPos[Slot.values().length];
     /**
@@ -217,7 +219,7 @@ public class AirlockControllerBlockEntity extends AtmosDevice
         for (int i = 0; i < linked.size(); i++) {
             linked.get(i).airlockOrder(getBlockPos(), order, shares[i]);
         }
-        if (powered) {
+        if (payment.spend()) { // its own payment covers its vents' step, so one passes on one
             for (VentBlockEntity v : linked) {
                 v.power().supply(this);
             }

@@ -1,5 +1,6 @@
 package io.github.west3436.zas.config;
 
+import com.mojang.logging.LogUtils;
 import io.github.west3436.ss13.api.preset.PresetOption;
 import io.github.west3436.ss13.api.preset.Presets;
 import io.github.west3436.zas.ZasMod;
@@ -19,6 +20,7 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.config.ModConfigs;
 import net.neoforged.neoforge.common.ModConfigSpec;
+import org.slf4j.Logger;
 
 /**
  * The server config, {@code config/zas-server.toml}, which a world's {@code
@@ -49,6 +51,8 @@ import net.neoforged.neoforge.common.ModConfigSpec;
  * changes on disk, so an edit applies from the next read.
  */
 public final class ZasServerConfig {
+    private static final Logger LOGGER = LogUtils.getLogger();
+
     public static final ModConfigSpec SPEC;
 
     /**
@@ -161,7 +165,7 @@ public final class ZasServerConfig {
                 .defineInRange("period_ticks", SchedulerSettings.DEFAULT.periodTicks(), 2, 200);
         APPLY_DELAY_TICKS = builder.comment(
                         "Game ticks between closing an atmos batch and applying its result.",
-                        "Must be less than period_ticks; otherwise the defaults are used.")
+                        "Must be less than period_ticks; if it isn't, period_ticks - 1 is used.")
                 .defineInRange("apply_delay_ticks", SchedulerSettings.DEFAULT.applyDelayTicks(), 1, 199);
         SERVER_BUDGET_MS = builder.comment(
                         "Server-thread time per game tick for atmos work, in ms. Prefetching beyond it",
@@ -279,15 +283,33 @@ public final class ZasServerConfig {
         return SPEC.isLoaded() && EXCLUDED_DIMENSIONS.get().contains(dimension.toString());
     }
 
-    /** The scheduler timing from the config; the defaults before it loads or if it is inconsistent. */
+    /**
+     * The scheduler timing from the config; the defaults before it loads. An apply delay that isn't less
+     * than the period is cut to one tick less than it, with one warning until the timing changes.
+     */
     public static SchedulerSettings scheduler() {
         if (!SPEC.isLoaded()) {
             return SchedulerSettings.DEFAULT;
         }
         int period = PERIOD_TICKS.get();
         int delay = APPLY_DELAY_TICKS.get();
-        return delay < period ? new SchedulerSettings(period, delay) : SchedulerSettings.DEFAULT;
+        if (delay < period) {
+            return new SchedulerSettings(period, delay);
+        }
+        SchedulerSettings cut = new SchedulerSettings(period, period - 1);
+        if (!cut.equals(cutTiming)) {
+            cutTiming = cut;
+            LOGGER.warn(
+                    "[atmos] apply_delay_ticks is {}, but it must be less than period_ticks, {}: using {}",
+                    delay,
+                    period,
+                    cut.applyDelayTicks());
+        }
+        return cut;
     }
+
+    /** The timing last cut to fit, so its warning isn't repeated. */
+    private static volatile SchedulerSettings cutTiming;
 
     /** The heat settings from the config, or a GameTest's override; the defaults before it loads. */
     public static HeatSettings heat() {

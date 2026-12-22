@@ -11,14 +11,20 @@ import io.github.west3436.zas.ZasMod;
 import io.github.west3436.zas.api.atmosphere.AtmosphereState;
 import io.github.west3436.zas.api.atmosphere.Atmospheres;
 import io.github.west3436.zas.api.atmosphere.ZoneInfo;
+import io.github.west3436.zas.api.fire.Fires;
+import io.github.west3436.zas.api.fire.Ignition;
+import io.github.west3436.zas.api.fire.IgnitionOutcome;
 import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.mutation.GasMutations;
+import io.github.west3436.zas.api.mutation.HeatMutations;
+import io.github.west3436.zas.api.mutation.HeatResult;
 import io.github.west3436.zas.api.mutation.MutationOutcome;
 import io.github.west3436.zas.api.mutation.MutationResult;
 import io.github.west3436.zas.api.mutation.PinOutcome;
 import io.github.west3436.zas.api.mutation.PinResult;
 import io.github.west3436.zas.api.mutation.SourceId;
 import io.github.west3436.zas.api.mutation.ZonePins;
+import io.github.west3436.zas.config.ZasServerConfig;
 import io.github.west3436.zas.engine.SectionKeys;
 import io.github.west3436.zas.engine.conservation.ConservationReport;
 import io.github.west3436.zas.engine.gas.GasDefinition;
@@ -33,8 +39,10 @@ import io.github.west3436.zas.environment.Ambients;
 import io.github.west3436.zas.geometry.Geometries;
 import io.github.west3436.zas.geometry.GeometryOverride;
 import io.github.west3436.zas.persistence.AtmosPersistence;
+import io.github.west3436.zas.persistence.DimensionData;
 import io.github.west3436.zas.persistence.DimensionPause;
 import io.github.west3436.zas.simulation.DimensionAtmos;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -59,6 +67,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.IOUtilities;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -702,6 +712,117 @@ public final class PersistenceTests {
     }
 
     /**
+     * Everything that waits for an atmos tick ends at a shutdown, an ignition and a pin as well as a
+     * removal, saying nothing was done; only an addition is cancelled, as its gas is saved (API-016,
+     * DATA-011).
+     */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = RESTART)
+    public static void data_011_every_queued_call_ends_at_shutdown(GameTestHelper h) {
+        ServerLevel nether = restartLevel(h);
+        Rooms r = new Rooms(h, nether, 5600);
+        r.clear(0, 14);
+        r.shell(2, 6);
+        r.settle(GasMutations.add(nether, r.point(4, 2, 2), oxygen(50), source("data_011")));
+        Vec3 in = r.point(4, 2, 2);
+        SourceId by = source("data_011");
+        CompletableFuture<Ignition> ignition = Fires.ignite(nether, r.abs(4, 2, 2), by);
+        CompletableFuture<HeatResult> heat = HeatMutations.add(nether, in, 100, by);
+        CompletableFuture<PinResult> pin = ZonePins.pin(nether, in, by);
+        CompletableFuture<Void> unpin = ZonePins.unpin(nether, by);
+        Map<Long, byte[]> saved = service().stopForTest(nether, r.chunkKey(0));
+        service().startForTest(nether, saved);
+        h.assertTrue(ignition.isDone(), "the ignition still waits");
+        h.assertValueEqual(ignition.join().outcome(), IgnitionOutcome.PAUSED, "the ignition's outcome");
+        h.assertTrue(heat.isDone(), "the heat still waits");
+        h.assertValueEqual(heat.join().outcome(), MutationOutcome.PAUSED, "the heat's outcome");
+        h.assertTrue(pin.isDone(), "the pin still waits");
+        h.assertValueEqual(pin.join().outcome(), PinOutcome.UNRESOLVED, "the pin's outcome");
+        h.assertTrue(unpin.isDone(), "the unpin still waits");
+        h.succeed();
+    }
+
+    /**
+     * Gas asked for in an excluded dimension that then starts being simulated still gets its answer,
+     * from the open air it was sent to.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = RESTART)
+    public static void env_007_gas_sent_before_a_dimension_is_simulated_completes(GameTestHelper h) {
+        ServerLevel nether = restartLevel(h);
+        Rooms r = new Rooms(h, nether, 5601);
+        r.clear(0, 6);
+        List<? extends String> before = ZasServerConfig.EXCLUDED_DIMENSIONS.get();
+        CompletableFuture<MutationResult> sent;
+        ZasServerConfig.EXCLUDED_DIMENSIONS.set(
+                List.of(nether.dimension().location().toString()));
+        try {
+            r.tick();
+            h.assertTrue(r.dimension().pipeline() == null, "the excluded Nether has an engine");
+            sent = GasMutations.add(nether, r.point(3, 2, 2), oxygen(5), source("env_007"));
+        } finally {
+            ZasServerConfig.EXCLUDED_DIMENSIONS.set(before);
+        }
+        r.tick();
+        h.assertTrue(r.dimension().pipeline() != null, "the Nether has no engine");
+        h.assertTrue(sent.isDone(), "the addition still waits");
+        h.assertValueEqual(sent.join().outcome(), MutationOutcome.AMBIENT, "the addition's outcome");
+        h.succeed();
+    }
+
+    /**
+     * The dimension's file on disk is ahead of every zone id a chunk may have saved, from the moment the
+     * dimension starts: a crash then can't have a new zone take an old one's id (CORE-026).
+     */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = RESTART)
+    public static void core_026_the_file_is_ahead_of_every_zone_id(GameTestHelper h) throws IOException {
+        ServerLevel nether = restartLevel(h);
+        Rooms r = new Rooms(h, nether, 5602);
+        DimensionAtmos d = service().startForTest(nether, service().stopForTest(nether, r.chunkKey(0)));
+        r.clear(0, 20);
+        for (int x = 0; x < 20; x += 5) {
+            r.shell(x, x + 4);
+            r.settle(GasMutations.add(nether, r.point(x + 2, 2, 2), oxygen(50), source("core_026")));
+        }
+        IOUtilities.waitUntilIOWorkerComplete();
+        long onDisk = nether.getDataStorage()
+                .readTagFromDisk(DimensionData.NAME, null, 0)
+                .getCompound("data")
+                .getLong("next_zone_id");
+        long next = d.pipeline().nextZoneId();
+        h.assertTrue(r.zone(17, 2, 2).id().value() < next, "the last zone's id isn't below the counter");
+        h.assertTrue(onDisk >= next, "the file says " + onDisk + ", and " + next + " is the next id");
+        service().startForTest(nether, service().stopForTest(nether, r.chunkKey(0), r.chunkKey(16)));
+        h.assertValueEqual(DimensionData.of(nether).nextZoneId(), next, "the counter after a clean restart");
+        h.succeed();
+    }
+
+    /**
+     * Gas an addition brings that the registry doesn't define is dropped with one warning naming it, as
+     * gas saved in a chunk is (CORE-016); the rest of the addition arrives.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void core_016_an_addition_of_an_undefined_gas_warns_once(GameTestHelper h) {
+        Rooms r = new Rooms(h, 5603);
+        r.clear(0, 6);
+        r.shell(0, 4);
+        ResourceLocation undefined = ResourceLocation.fromNamespaceAndPath("zas_gametest", "never_defined");
+        GasParcel gas = new GasParcel(Map.of(O2, 50.0, undefined, 2.5), 293.15);
+        for (int i = 0; i < 3; i++) {
+            MutationResult m = r.settle(GasMutations.add(r.level, r.point(2, 2, 2), gas, source("core_016")));
+            h.assertValueEqual(m.moved().moles().keySet(), Set.of(O2), "the gases added");
+        }
+        List<String> warnings = AtmosPersistence.droppedGasWarnings().stream()
+                .filter(w -> w.contains(undefined.toString()))
+                .toList();
+        h.assertValueEqual(warnings.size(), 1, "warnings: " + warnings);
+        h.assertTrue(
+                warnings.get(0).contains("Dropped 2.5 mol")
+                        && warnings.get(0).contains(r.abs(2, 2, 2).toShortString())
+                        && warnings.get(0).contains(source("core_016").toString()),
+                "the warning doesn't name the amount, the place and the source: " + warnings);
+        h.succeed();
+    }
+
+    /**
      * A queued addition aimed at one half of a real glass pane lands in that half's zone after a
      * restart (API-015, DATA-011, #122). The two halves are equal, so the block's largest cell is the
      * first, the west half: an addition that lost its sub-cell would go into the west room.
@@ -955,6 +1076,61 @@ public final class PersistenceTests {
             r.tick(); // rebuilds the level with the normal palette before the next batch
         }
         h.succeed();
+    }
+
+    /**
+     * While a {@code /reload} rebuilds the geometry table, the dimension's atmos ticks wait for it without
+     * holding up the server, and a sealed room stays as it is. A block placed and gas added meanwhile
+     * take effect in the first atmos tick after, and the room is never open.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = PALETTE)
+    public static void data_009_atmos_ticks_wait_for_a_slow_reload(GameTestHelper h) {
+        Rooms r = new Rooms(h, 5604);
+        r.holdLoaded(List.of(r.chunk(8), r.chunk(24)));
+        r.clear(8, 24);
+        r.shell(10, 21);
+        r.set(12, 4, 2, Blocks.IRON_TRAPDOOR.defaultBlockState());
+        r.settle(GasMutations.add(r.level, r.point(12, 2, 2), oxygen(200), source("data_009")));
+        r.ticks(2);
+        ZoneInfo before = r.zone(12, 2, 2);
+        h.assertFalse(before.breached(), "the room isn't sealed");
+
+        // Done by itself after a while, so a server tick that waits for it fails the test and doesn't
+        // hang it.
+        CompletableFuture<Void> ready = new CompletableFuture<Void>().completeOnTimeout(null, 20, TimeUnit.SECONDS);
+        Geometries.overrideForTest(
+                List.of(new GeometryOverride(
+                        List.of(new GeometryOverride.Target(ResourceLocation.withDefaultNamespace("granite"), false)),
+                        Set.of(),
+                        321)),
+                ready);
+        r.set(14, 2, 2, Rooms.STONE);
+        CompletableFuture<MutationResult> queued =
+                GasMutations.add(r.level, r.point(12, 2, 2), oxygen(4), source("data_009"));
+        h.runAfterDelay(2L * Atmospheres.periodTicks() + 5, () -> {
+            try {
+                h.assertFalse(ready.isDone(), "the server waited for the new table");
+                h.assertFalse(queued.isDone(), "an atmos tick ran while the table was rebuilt");
+                ZoneInfo meanwhile = r.zone(12, 2, 2);
+                h.assertValueEqual(meanwhile.id(), before.id(), "the room's id during the reload");
+                h.assertFalse(meanwhile.breached(), "the room is open during the reload");
+
+                ready.complete(null);
+                r.tick();
+                h.assertTrue(queued.isDone(), "the queued addition was lost");
+                ZoneInfo after = r.zone(12, 2, 2);
+                h.assertValueEqual(after.id(), before.id(), "the room's id");
+                h.assertFalse(after.breached(), "the room is open after the reload");
+                h.assertValueEqual(after.cellCount(), before.cellCount() - 1, "the room's cells");
+                r.close(after.mixture().moles(O2), before.mixture().moles(O2) + 4, "the room's O2");
+                r.close(after.mixture().moles(N2), before.mixture().moles(N2), "the room's N2");
+            } finally {
+                ready.complete(null);
+                Geometries.overrideForTest(List.of());
+                r.tick(); // rebuilds the level with the normal palette before the next batch
+            }
+            h.succeed();
+        });
     }
 
     private static long[] keys(Rooms r) {
