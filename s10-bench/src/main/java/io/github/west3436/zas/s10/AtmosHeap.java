@@ -141,14 +141,14 @@ final class AtmosHeap {
         try {
             walk(engine.mirror(), Part.MIRROR);
             walkField(engine, "membership", Part.MEMBERSHIP);
-            walkField(engine, "undoMembership", Part.MEMBERSHIP);
+            Object undo = read(engine, "lastUndo");
+            walkField(undo, "zones", Part.MEMBERSHIP);
             walkField(engine, "conduction", Part.HEAT);
             walk(engine.graph(), Part.ZONES);
             walk(pipeline.published(), Part.SNAPSHOT);
             walk(engine.lastSnapshot(), Part.SNAPSHOT);
-            for (String f : new String[] {"undoMixtures", "undoPinned", "lastComponents", "lastZoneOps"}) {
-                walkField(engine, f, Part.UNDO);
-            }
+            walk(undo, Part.UNDO);
+            walkField(engine, "lastZoneOps", Part.UNDO);
             walk(engine, Part.OTHER);
             walk(pipeline.scheduler(), Part.OTHER);
             walk(pipeline, Part.OTHER);
@@ -264,15 +264,12 @@ final class AtmosHeap {
     }
 
     private void walkField(Object owner, String field, Part part) {
-        for (Class<?> c = owner.getClass(); c != null; c = c.getSuperclass()) {
-            try {
-                Field f = c.getDeclaredField(field);
-                walk(UNSAFE.getObject(owner, UNSAFE.objectFieldOffset(f)), part);
-                return;
-            } catch (NoSuchFieldException e) {
-                // look in the superclass
-            }
-        }
+        walk(read(owner, field), part);
+    }
+
+    /** What a private field holds. It must exist, or what it held would be charged to another part. */
+    private static Object read(Object owner, String field) {
+        return Unsafes.get(owner, Unsafes.offset(owner.getClass(), field));
     }
 
     private void charge(Part p, Class<?> c, long size) {

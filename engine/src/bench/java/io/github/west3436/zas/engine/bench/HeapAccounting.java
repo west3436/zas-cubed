@@ -148,20 +148,20 @@ final class HeapAccounting {
         return out;
     }
 
-    /** Charges what a field of {@code owner} reaches; nothing if the field doesn't exist. */
+    /** Charges what a field of {@code owner} reaches. */
     HeapAccounting walkField(Object owner, String field, Part part) {
-        for (Class<?> c = owner.getClass(); c != null; c = c.getSuperclass()) {
-            try {
-                Field f = c.getDeclaredField(field);
-                f.setAccessible(true);
-                return walk(f.get(owner), part);
-            } catch (NoSuchFieldException e) {
-                // look in the superclass
-            } catch (IllegalAccessException e) {
-                throw new IllegalStateException(e);
-            }
+        return walk(read(owner, field), part);
+    }
+
+    /** What a private field holds. It must exist, or what it held would be charged to another part. */
+    private static Object read(Object owner, String field) {
+        try {
+            Field f = owner.getClass().getDeclaredField(field);
+            f.setAccessible(true);
+            return f.get(owner);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(owner.getClass().getName() + " has no field " + field, e);
         }
-        return this;
     }
 
     /** One dimension's atmos heap, as the harness holds it between ticks. */
@@ -169,16 +169,16 @@ final class HeapAccounting {
         HeapAccounting a = new HeapAccounting().exclude(h.world);
         a.walk(h.engine.mirror(), Part.MIRROR);
         a.walkField(h.engine, "membership", Part.MEMBERSHIP);
-        a.walkField(h.engine, "undoMembership", Part.MEMBERSHIP);
+        Object undo = read(h.engine, "lastUndo");
+        a.walkField(undo, "zones", Part.MEMBERSHIP);
         // The heat phase is charged to its own part however it is reached (see refine), as the
         // membership's volume lookup reaches the graph and the graph's listener reaches it.
         a.walkField(h.engine, "conduction", Part.HEAT);
         a.walk(h.engine.graph(), Part.ZONES);
         a.walk(h.pipeline.published(), Part.SNAPSHOT);
         a.walk(h.engine.lastSnapshot(), Part.SNAPSHOT);
-        for (String f : new String[] {"undoMixtures", "undoPinned", "lastComponents", "lastZoneOps"}) {
-            a.walkField(h.engine, f, Part.UNDO);
-        }
+        a.walk(undo, Part.UNDO);
+        a.walkField(h.engine, "lastZoneOps", Part.UNDO);
         a.walk(h.engine, Part.OTHER);
         a.walk(h.scheduler, Part.OTHER);
         a.walk(h.pipeline, Part.OTHER);
