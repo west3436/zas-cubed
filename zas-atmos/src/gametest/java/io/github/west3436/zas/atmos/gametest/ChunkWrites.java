@@ -24,7 +24,8 @@ final class ChunkWrites {
     static void onServerTick(ServerTickEvent.Post event) {
         // The dev client and server have the GameTests too, and save as any world does.
         if (event.getServer() instanceof GameTestServer server && server.getTickCount() % EVERY_TICKS == 0) {
-            server.getAllLevels().forEach(level -> level.getChunkSource().chunkMap.flushWorker());
+            server.getAllLevels()
+                    .forEach(level -> level.getChunkSource().chunkMap.flushWorker());
         }
     }
 }
