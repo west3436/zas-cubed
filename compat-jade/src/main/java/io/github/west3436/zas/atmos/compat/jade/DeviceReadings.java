@@ -16,12 +16,17 @@ import io.github.west3436.zas.atmos.heater.ThermoMachineBlockEntity;
 import io.github.west3436.zas.atmos.holder.TankHolderBlockEntity;
 import io.github.west3436.zas.atmos.inline.InlineDeviceEntity;
 import io.github.west3436.zas.atmos.inline.PortedBlock;
+import io.github.west3436.zas.atmos.miner.GasMinerBlockEntity;
 import io.github.west3436.zas.atmos.pipe.PipeNodeEntity;
 import io.github.west3436.zas.atmos.pipe.PipePort;
 import io.github.west3436.zas.atmos.portable.PortableGasDevice;
+import io.github.west3436.zas.atmos.teg.TegBlockEntity;
+import io.github.west3436.zas.atmos.teg.TegStatus;
 import io.github.west3436.zas.atmos.ttv.TransferValve;
 import io.github.west3436.zas.atmos.ttv.TransferValveBlockEntity;
 import io.github.west3436.zas.atmos.ttv.TransferValveItem;
+import io.github.west3436.zas.atmos.turbine.TurbineBlockEntity;
+import io.github.west3436.zas.atmos.turbine.TurbineControllerBlockEntity;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +57,10 @@ import org.jetbrains.annotations.Nullable;
  *       controller, a heater or air conditioner that is on): the pressure or temperature the device
  *       last read, as its own window shows, and never the room's gases. Those are the analyzer's
  *       (COMPAT-032).
+ *   <li><b>A gas miner</b> that is on: the pressure of the room it fills, and the gas it makes.
+ *   <li><b>A TEG core</b> that is on: its hot and its cold stream as they come in, and its power.
+ *   <li><b>A gas turbine</b>: its chamber, its exhaust's pressure, its speed and its power. <b>Its
+ *       controller</b> reads the same of the turbine it links, without the exhaust.
  *   <li><b>Anything else</b> reads nothing: a central controller, fire alarm, igniter, firelock,
  *       airlock, recharger or generator.
  * </ul>
@@ -77,7 +86,11 @@ final class DeviceReadings {
                 || be instanceof AreaAirControllerBlockEntity
                 || be instanceof AirSensorBlockEntity
                 || be instanceof AirlockControllerBlockEntity
-                || be instanceof ThermoMachineBlockEntity;
+                || be instanceof ThermoMachineBlockEntity
+                || be instanceof GasMinerBlockEntity
+                || be instanceof TegBlockEntity
+                || be instanceof TurbineBlockEntity
+                || be instanceof TurbineControllerBlockEntity;
     }
 
     /**
@@ -133,7 +146,62 @@ final class DeviceReadings {
         if (be instanceof ThermoMachineBlockEntity machine) {
             return room(Double.NaN, machine.roomTemperature());
         }
+        if (be instanceof GasMinerBlockEntity miner) {
+            return miner.isOn() ? miner(miner) : null;
+        }
+        if (be instanceof TegBlockEntity teg) {
+            return teg.status() == TegStatus.OFF ? null : generator(teg);
+        }
+        if (be instanceof TurbineBlockEntity turbine) {
+            return turbine(turbine, true);
+        }
+        if (be instanceof TurbineControllerBlockEntity controller) {
+            TurbineBlockEntity turbine = controller.turbine();
+            return turbine == null ? null : turbine(turbine, false);
+        }
         return null;
+    }
+
+    /** The room a miner fills, once it has read it, and its gas. */
+    private static Reading miner(GasMinerBlockEntity miner) {
+        List<Reading.Row> rows = Double.isNaN(miner.roomPressure())
+                ? List.of()
+                : List.of(new Reading.Row(Reading.Lead.BODY, (float) miner.roomPressure(), Float.NaN));
+        return new Reading(rows, List.of(), Reading.Output.of(miner.gas().toString()));
+    }
+
+    /** A core's two streams as they come in, the hot one first, without one that has no gas; and its power. */
+    private static Reading generator(TegBlockEntity teg) {
+        List<Reading.Row> rows = new ArrayList<>(2);
+        for (int side = 0; side < 2; side++) {
+            double kelvin = teg.temperature(side, true);
+            if (kelvin > 0) {
+                Reading.Lead lead = side == 0 ? Reading.Lead.HOT : Reading.Lead.COLD;
+                rows.add(new Reading.Row(lead, (float) teg.pressure(side, true), (float) kelvin));
+            }
+        }
+        return new Reading(rows, List.of(), Reading.Output.power(Double.NaN, teg.powerPerTick()));
+    }
+
+    /**
+     * A turbine's chamber, while it is a sealed room, and its speed and power.
+     *
+     * @param exhaust whether to read its exhaust's pressure too
+     * @return null if it has no chamber and is still
+     */
+    private static @Nullable Reading turbine(TurbineBlockEntity turbine, boolean exhaust) {
+        List<Reading.Row> rows = new ArrayList<>(2);
+        if (turbine.chamberTemperature() > 0) {
+            rows.add(new Reading.Row(
+                    exhaust ? Reading.Lead.IN : Reading.Lead.BODY, (float) turbine.chamberPressure(), (float)
+                            turbine.chamberTemperature()));
+            if (exhaust) {
+                rows.add(new Reading.Row(Reading.Lead.OUT, (float) turbine.exhaustPressure(), Float.NaN));
+            }
+        } else if (turbine.rpm() <= 0) {
+            return null;
+        }
+        return new Reading(rows, List.of(), Reading.Output.power(turbine.rpm(), turbine.powerPerTick()));
     }
 
     /** What a gauge reads, as one body of gas; null if what it is on has gone. */

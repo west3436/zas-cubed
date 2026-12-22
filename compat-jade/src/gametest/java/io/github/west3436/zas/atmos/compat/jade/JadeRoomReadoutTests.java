@@ -14,7 +14,15 @@ import io.github.west3436.zas.atmos.airlock.AirlockCycle;
 import io.github.west3436.zas.atmos.controller.AreaAirControllerBlock;
 import io.github.west3436.zas.atmos.controller.AreaAirControllerBlockEntity;
 import io.github.west3436.zas.atmos.heater.ThermoMachineBlockEntity;
+import io.github.west3436.zas.atmos.miner.GasMinerBlock;
+import io.github.west3436.zas.atmos.miner.GasMinerBlockEntity;
 import io.github.west3436.zas.atmos.registry.AtmosBlocks;
+import io.github.west3436.zas.atmos.turbine.CompressorBlockEntity;
+import io.github.west3436.zas.atmos.turbine.TurbineBlockEntity;
+import io.github.west3436.zas.atmos.turbine.TurbineControllerBlock;
+import io.github.west3436.zas.atmos.turbine.TurbineControllerBlockEntity;
+import io.github.west3436.zas.atmos.turbine.TurbinePartBlock;
+import io.github.west3436.zas.atmos.turbine.TurbineStatus;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -203,6 +211,134 @@ public final class JadeRoomReadoutTests {
                     Math.abs(row.kelvin() - room) < 1, what + " reads " + row.kelvin() + " K in a room at " + room);
             machine.setOn(false);
         }
+        s.clear();
+        h.succeed();
+    }
+
+    /** A gas miner that is on reads the room it fills and names its gas; one that is off reads nothing. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void a_gas_miner_reads_its_room_and_its_gas_while_on(GameTestHelper h) {
+        Spot s = new Spot(h, 24);
+        s.clear();
+        s.room();
+        GasMinerBlockEntity miner = s.place(
+                0,
+                2,
+                2,
+                AtmosBlocks.GAS_MINER.get().defaultBlockState().setValue(GasMinerBlock.FACING, Direction.EAST),
+                GasMinerBlockEntity.class);
+        BlockPos pos = miner.getBlockPos();
+        h.assertTrue(JadeProbe.asks(s.level, pos), "a client wouldn't ask about a gas miner");
+        s.tick();
+        miner.step();
+        h.assertTrue(JadeProbe.silent(s.level, pos), "a miner that is off has a reading");
+
+        miner.setOn(true);
+        miner.setGas(Spot.N2);
+        Reading reading = JadeProbe.reading(s.level, pos);
+        h.assertTrue(reading.rows().isEmpty(), "a miner that has read no room reads " + reading.rows());
+        h.assertValueEqual(reading.output(), Reading.Output.of("zas:nitrogen"), "the miner's gas");
+        for (int i = 0; i < TRIES && Double.isNaN(miner.roomPressure()); i++) {
+            s.tick();
+            miner.step();
+        }
+        h.assertFalse(Double.isNaN(miner.roomPressure()), "the miner read no room in " + TRIES + " atmos ticks");
+        reading = JadeProbe.reading(s.level, pos);
+        Reading.Row row = only(h, reading, "the gas miner");
+        h.assertTrue(Spot.close(row.kpa(), miner.roomPressure()), "the room's kPa: " + row.kpa());
+        h.assertFalse(row.hasTemperature(), "the gas miner has a temperature");
+        h.assertValueEqual(reading.output(), Reading.Output.of("zas:nitrogen"), "the miner's gas with a room");
+        s.clear();
+        h.succeed();
+    }
+
+    /**
+     * A gas turbine reads its chamber, its exhaust, its speed and its power, and its controller the
+     * same without the exhaust. A turbine with no sealed chamber that is still, and a controller with
+     * no turbine linked, read nothing.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void a_gas_turbine_and_its_controller_read_the_engine(GameTestHelper h) {
+        Spot s = new Spot(h, 25);
+        s.clear();
+        // Two rooms with the compressor in the first one's west wall and the turbine between them.
+        for (BlockPos p : BlockPos.betweenClosed(s.abs(0, 0, 0), s.abs(8, 4, 4))) {
+            int x = p.getX() - s.origin.getX();
+            int y = p.getY() - s.origin.getY();
+            int z = p.getZ() - s.origin.getZ();
+            boolean wall = x % 4 == 0 || y == 0 || y == 4 || z == 0 || z == 4;
+            s.level.setBlockAndUpdate(p, wall ? Spot.STONE : Spot.AIR);
+        }
+        CompressorBlockEntity compressor = s.place(
+                0,
+                2,
+                2,
+                AtmosBlocks.COMPRESSOR.get().defaultBlockState().setValue(TurbinePartBlock.FACING, Direction.EAST),
+                CompressorBlockEntity.class);
+        TurbineBlockEntity turbine = s.place(
+                4,
+                2,
+                2,
+                AtmosBlocks.TURBINE.get().defaultBlockState().setValue(TurbinePartBlock.FACING, Direction.EAST),
+                TurbineBlockEntity.class);
+        TurbineControllerBlockEntity controller = s.place(
+                2,
+                5,
+                2,
+                AtmosBlocks.TURBINE_CONTROLLER
+                        .get()
+                        .defaultBlockState()
+                        .setValue(TurbineControllerBlock.FACING, Direction.SOUTH),
+                TurbineControllerBlockEntity.class);
+        BlockPos engine = turbine.getBlockPos();
+        BlockPos desk = controller.getBlockPos();
+        h.assertTrue(JadeProbe.asks(s.level, engine), "a client wouldn't ask about a turbine");
+        h.assertTrue(JadeProbe.asks(s.level, desk), "a client wouldn't ask about a turbine controller");
+        h.assertTrue(JadeProbe.silent(s.level, engine), "a still turbine with no chamber has a reading");
+        h.assertTrue(JadeProbe.silent(s.level, desk), "a controller with no turbine has a reading");
+
+        controller.toggleLink(s.level, engine);
+        controller.toggleLink(s.level, compressor.getBlockPos());
+        controller.setOn(true);
+        for (int x : new int[] {2, 6}) {
+            // A chamber at a higher pressure than its exhaust.
+            GasMutations.add(
+                    s.level,
+                    s.point(x, 2, 2),
+                    new GasParcel(Map.of(Spot.N2, x == 2 ? 2000.0 : 20.0), 400),
+                    SourceId.of(ZasAtmosMod.MOD_ID, "gametest"));
+        }
+        for (int i = 0; i < TRIES && turbine.status() != TurbineStatus.IDLE; i++) {
+            s.tick();
+            turbine.step();
+            controller.step();
+        }
+        h.assertValueEqual(turbine.status(), TurbineStatus.IDLE, "the turbine's state between its two rooms");
+        // Already turning, as after a while of burning.
+        turbine.setShaftEnergy(250_000);
+        turbine.step();
+        controller.step();
+        h.assertTrue(turbine.rpm() > 0 && turbine.powerPerTick() > 0, "the turbine made no power");
+
+        Reading reading = JadeProbe.reading(s.level, engine);
+        h.assertValueEqual(reading.rows().size(), 2, "the turbine's rows");
+        Reading.Row in = reading.rows().get(0);
+        Reading.Row out = reading.rows().get(1);
+        h.assertValueEqual(in.lead(), Reading.Lead.IN, "the chamber's lead");
+        h.assertValueEqual(out.lead(), Reading.Lead.OUT, "the exhaust's lead");
+        h.assertTrue(Spot.close(in.kpa(), turbine.chamberPressure()), "the chamber's kPa: " + in.kpa());
+        h.assertTrue(Spot.close(in.kelvin(), turbine.chamberTemperature()), "the chamber's K: " + in.kelvin());
+        h.assertTrue(Spot.close(out.kpa(), turbine.exhaustPressure()), "the exhaust's kPa: " + out.kpa());
+        h.assertTrue(in.kpa() > out.kpa() && out.kpa() > 0, "chamber " + in.kpa() + ", exhaust " + out.kpa());
+        h.assertFalse(out.hasTemperature(), "the exhaust has a temperature");
+        Reading.Output made = Reading.Output.power(turbine.rpm(), turbine.powerPerTick());
+        h.assertValueEqual(reading.output(), made, "the turbine's speed and power");
+
+        Reading desked = JadeProbe.reading(s.level, desk);
+        Reading.Row chamber = only(h, desked, "the turbine controller");
+        h.assertValueEqual(chamber.kpa(), in.kpa(), "the controller's kPa");
+        h.assertValueEqual(chamber.kelvin(), in.kelvin(), "the controller's K");
+        h.assertValueEqual(desked.output(), made, "the controller's speed and power");
         s.clear();
         h.succeed();
     }
