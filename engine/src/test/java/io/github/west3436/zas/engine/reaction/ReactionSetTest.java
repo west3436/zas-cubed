@@ -93,6 +93,32 @@ class ReactionSetTest {
         assertEquals((before + 242_000) / 25.28, m.temperature(), 1e-6);
     }
 
+    /**
+     * FIRE-014: a reaction that needs ignition and gives no flammability limits makes a mixture
+     * flammable only where every one of its reactants is.
+     */
+    @Test
+    void fire_014_a_reaction_with_no_limits_needs_its_reactants_to_be_flammable() {
+        ReactionConditions spark =
+                new ReactionConditions(0, Double.POSITIVE_INFINITY, List.of(), List.of(), true, Optional.empty());
+        ReactionSet set = Chemistry.compile(ReactionDefinition.standard(
+                "pack:spark",
+                Map.of("zas:hydrogen", 1.0, "zas:nitrous_oxide", 1.0),
+                Map.of("zas:nitrogen", 1.0),
+                -50_000,
+                spark,
+                Optional.empty(),
+                Optional.empty()));
+
+        assertFalse(set.flammability(mixture(1000, 293.15, N2, 30, O2, 8), FIRE).flammable(), "plain air");
+        GasMixture one = mixture(1000, 293.15, N2, 30, H2, 5);
+        assertFalse(set.flammability(one, FIRE).flammable(), "one reactant of two");
+        assertFalse(set.burn(one, 1000, true, FIRE).reacted());
+        GasMixture both = mixture(1000, 293.15, N2, 30, H2, 5, N2O, 5);
+        assertTrue(set.flammability(both, FIRE).flammable(), "both reactants");
+        assertTrue(set.burn(both, 1000, true, FIRE).reacted());
+    }
+
     // ---- FIRE-032: the limits widen with temperature --------------------------------------------
 
     /** H₂'s limits as FIRE-003 ships them, and its heat of combustion. */

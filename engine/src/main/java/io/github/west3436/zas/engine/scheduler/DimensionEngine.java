@@ -489,6 +489,7 @@ public final class DimensionEngine {
         graph.reportBreaches(classifier::hasPendingFor);
         List<ZoneEvent> zoneEvents = graph.drainZoneEvents();
         Membership undo = membership.publish();
+        long endedBefore = graph.dissolveCount();
         if (undo.size() != graph.zoneCount()) {
             throw new IllegalStateException(
                     "zone membership lists " + undo.size() + " zones; the graph has " + graph.zoneCount());
@@ -626,9 +627,10 @@ public final class DimensionEngine {
             finished.add(o);
         }
         AtmosSnapshot snapshot = snapshot(tick);
-        if (departed.isEmpty()) {
-            // A departure keeps what it left mirrored for a tick: a rejection puts the zones back, and
-            // otherwise the cells they left are refreshed next tick.
+        if (departed.isEmpty() && graph.dissolveCount() == endedBefore) {
+            // A zone that left or dissolved keeps its sections mirrored for a tick: a rejection puts it
+            // back, cells and openings included, and otherwise the cells a departure left are refreshed
+            // next tick.
             retain();
         }
         List<PressureBreak> breaks =
@@ -1042,7 +1044,8 @@ public final class DimensionEngine {
     /**
      * Drops mirrored sections of unloaded chunks that hold no zoned cells, refreshing the zoned
      * cells across their faces: faces into unloaded chunks lead nowhere until they load, and fills
-     * that reach them are unresolved (GEO-024, GEO-026).
+     * that reach them are unresolved (GEO-024, GEO-026). So do walls: the zones nearby conduct
+     * nothing through them until what is behind is known again.
      */
     private void dropUnloadedSections(CellSet toRefresh) {
         if (!mirror.hasUnloadedChunks()) {
@@ -1052,6 +1055,7 @@ public final class DimensionEngine {
             if (mirror.isChunkUnloaded(SectionKeys.chunkOf(key)) && !membership.hasSection(key)) {
                 mirror.remove(key);
                 heldTruth.remove(key);
+                conduction.sectionDropped(key);
                 addBorderCells(key, toRefresh);
             }
         }

@@ -59,6 +59,88 @@ class RejectionTest {
         assertEquals(1, sim.completions.get(seq));
     }
 
+    /** How a room comes to end in {@link #rejectedEnding}. */
+    private enum Ending {
+        /** Opened to standard air through its roof, with some oxygen more than that. */
+        VENTS_TO_AIR,
+        /** Opened to a vacuum through its roof. */
+        VENTS_TO_VACUUM,
+        /** Sealed, and at the ambient for as long as it takes (CORE-052). */
+        SEALED
+    }
+
+    /**
+     * A room dissolves in a tick that is then rejected, because its chunk, or one of its two, unloaded
+     * meanwhile: it comes back whole, with the volume and openings it had, so one that was venting goes
+     * on venting (CORE-070, CORE-074). The chunk is back before the next tick, or a few later.
+     */
+    @Test
+    void core_070_a_rejected_ending_restores_the_whole_room() {
+        for (Ending ending : Ending.values()) {
+            for (int chunks = 1; chunks <= 2; chunks++) {
+                for (boolean back : new boolean[] {true, false}) {
+                    rejectedEnding(ending, chunks, back);
+                }
+            }
+        }
+    }
+
+    private static void rejectedEnding(Ending ending, int chunks, boolean backAtOnce) {
+        String what = ending + " over " + chunks + " chunks, " + (backAtOnce ? "back at once" : "back later");
+        Sim sim = new Sim(ending == Ending.VENTS_TO_VACUUM ? Ambient.VACUUM : Ambient.STANDARD_AIR).withoutHeat();
+        int x = chunks == 1 ? 4 : 13;
+        int cells = 6 * 3 * 3;
+        sim.world.room(x, 68, 4, x + 5, 70, 6);
+        sim.add(x + 1, 69, 5, 0, ending == Ending.SEALED ? 0.01 : 900);
+        sim.steps(3);
+        if (ending != Ending.SEALED) {
+            sim.world.set(x + 1, 71, 5, TestWorld.AIR);
+        }
+        long id = sim.zoneAt(x + 1, 69, 5).id();
+        long chunk = SectionKeys.chunk(chunks - 1, 0);
+        ChunkRecord[] saved = new ChunkRecord[1];
+        boolean[] ended = new boolean[1];
+        sim.betweenCloseAndApply = s -> {
+            if (s.engine.graph().zone(id) == null) {
+                ended[0] = true;
+                saved[0] = s.unload(chunk);
+                if (backAtOnce) {
+                    s.load(chunk, saved[0]);
+                }
+            }
+        };
+        for (int i = 0; i < 2000 && !ended[0]; i++) {
+            sim.step();
+        }
+        sim.betweenCloseAndApply = s -> {};
+        assertTrue(ended[0], what + ": the room never ended");
+        assertEquals(1, sim.applied.getLast().rejected(), what + ": the ending wasn't rejected");
+        assertEquals(1000.0 * cells, sim.zoneAt(x + 1, 69, 5).volume(), what + ": published after the rejection");
+        if (!backAtOnce) {
+            sim.steps(3);
+            sim.load(chunk, saved[0]);
+            sim.steps(3);
+        }
+
+        // Gas put in says what the room is: sealed, it keeps it all; open, it loses it and ends, which
+        // one open to the air may have done as soon as its chunk was back.
+        sim.add(x + 1, 69, 5, 500, 0);
+        sim.steps(3);
+        ZoneView room = sim.zoneAt(x + 1, 69, 5);
+        if (room != null) {
+            assertEquals(1000.0 * cells, room.volume(), what + ": the volume");
+            assertEquals(ending == Ending.SEALED ? 0 : 1, room.ambientEdges(), what + ": the opening");
+        } else {
+            assertTrue(ending != Ending.SEALED && !backAtOnce, what + ": no room");
+        }
+        sim.steps(2000);
+        if (ending == Ending.SEALED) {
+            assertEquals(room.moles(N2), sim.zoneAt(x + 1, 69, 5).moles(N2), EPS, what + ": it is sealed");
+        } else {
+            assertNull(sim.zoneAt(x + 1, 69, 5), what + ": it never vented");
+        }
+    }
+
     /** A change elsewhere doesn't reject a zone whose chunks stayed loaded. */
     @Test
     void unrelated_unload_rejects_nothing() {

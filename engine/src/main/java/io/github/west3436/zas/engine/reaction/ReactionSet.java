@@ -188,7 +188,8 @@ public final class ReactionSet {
 
     /**
      * Whether a mixture can catch fire, and at what temperature by itself (FIRE-010, FIRE-014,
-     * FIRE-017): see {@link Flammability}.
+     * FIRE-017): see {@link Flammability}. A reaction counts only if the mixture holds every one of its
+     * reactants, as it burns only then ({@link #burn}).
      *
      * @param mixture the mixture; its registry must be this set's
      * @param fire the fire oxygen threshold
@@ -203,6 +204,9 @@ public final class ReactionSet {
         double temperature = mixture.temperature();
         int oxygenFor = UNKNOWN;
         for (Compiled c : ignited) {
+            if (!c.reactantsPresent(mixture)) {
+                continue;
+            }
             if (c.fire) {
                 if (oxygenFor == UNKNOWN) {
                     oxygenFor = oxygenFor(mixture, fire);

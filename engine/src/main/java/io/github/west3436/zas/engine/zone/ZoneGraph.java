@@ -1064,17 +1064,23 @@ public final class ZoneGraph {
         return parcel;
     }
 
-    /** Adds thermal energy to a zone's gas; returns the energy added. */
+    /**
+     * Adds heat conducted to a zone's gas. Its sleeping edges are re-checked at the next exchange
+     * (CORE-066), but its time at the ambient goes on (CORE-052): a wall conducts for as long as the
+     * two sides differ at all, long after the zone has come to match the ambient.
+     *
+     * @return the energy added
+     */
     public double addThermalEnergy(Zone zone, double joules) {
         requireLive(zone);
-        zone.changed = true;
+        zone.conducted = true;
         return zone.mixture().addThermalEnergy(joules);
     }
 
-    /** Removes thermal energy from a zone's gas; returns the energy removed. */
+    /** As {@link #addThermalEnergy}, for heat conducted from a zone's gas; returns the energy removed. */
     public double removeThermalEnergy(Zone zone, double joules) {
         requireLive(zone);
-        zone.changed = true;
+        zone.conducted = true;
         return zone.mixture().removeThermalEnergy(joules);
     }
 
@@ -1094,8 +1100,9 @@ public final class ZoneGraph {
      * One atmos tick's exchange.
      *
      * <ol>
-     *   <li>Sleeping edges of zones that changed since the last exchange wake if
-     *       their sides are no longer {@linkplain #alike alike} (CORE-066).
+     *   <li>Sleeping edges of zones that changed or conducted heat since the last
+     *       exchange wake if their sides are no longer {@linkplain #alike alike}
+     *       (CORE-066).
      *   <li>Every awake edge, in order, exchanges once: zone to zone by the
      *       sharing ratio for its connection count, weighted by the two volumes
      *       (CORE-031); zone to ambient the same way against ambient gas that is
@@ -1131,11 +1138,14 @@ public final class ZoneGraph {
      */
     public void exchange() {
         for (Zone z : zones.values()) {
-            if (!z.changed) {
+            if (!z.changed && !z.conducted) {
                 continue;
             }
+            if (z.changed) {
+                z.matchedSeconds = 0;
+            }
             z.changed = false;
-            z.matchedSeconds = 0;
+            z.conducted = false;
             for (Edge e : z.edges) {
                 if (e.sleeping && !sidesEquivalent(e)) {
                     e.sleeping = false;
@@ -1201,7 +1211,8 @@ public final class ZoneGraph {
      * equivalent to the ambient (CORE-076). Its time starts over whenever one of those stops holding,
      * and whenever something has changed its gas or cells since the last {@link #exchange()}. So a
      * room someone is breathing in keeps its zone, however little that changes its air, for without
-     * one its air would stop being used up (CORE-038).
+     * one its air would stop being used up (CORE-038). Heat conducted through its walls doesn't count
+     * as a change: it only brings the room closer to what is around it.
      *
      * <p>The tolerances alone allow far more of a gas than harms: 0.0021 mol/L, about 5 kPa at room
      * temperature. So nearly equivalent also means that the settings' {@link DissolveGuard} doesn't

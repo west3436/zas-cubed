@@ -188,6 +188,27 @@ class GeometryTest {
         assertThrows(IllegalArgumentException.class, () -> Geometry.declared(EnumSet.noneOf(Face.class), 1001, 0));
     }
 
+    /** GEO-005: a declared block of no volume has no cell, so it is gas-tight whichever faces it lists. */
+    @Test
+    void geo_005_a_declared_volume_of_0_is_gas_tight() {
+        Geometry none = Geometry.declared(EnumSet.of(Face.UP), 0, Geometry.boundaryFlag(Face.WEST));
+        assertEquals(0, none.cellCount());
+        assertTrue(none.hasFlag(Geometry.FLAG_OVERRIDE));
+        assertTrue(none.isBoundary(Face.WEST), "the flags are kept");
+        for (Face f : Face.values()) {
+            assertTrue(GeometryPalette.sealed(none, f, Geometry.AIR), f.name());
+            assertTrue(none.through(f).isFull(), "heat crosses it as a wall layer: " + f);
+        }
+        // So is a zone-boundary state that holds what such an open state holds (GEO-045).
+        Geometry wood = Geometry.AIR.withThermal(0.15, Double.NaN).withFlags(Geometry.FLAG_ZONE_BOUNDARY);
+        Geometry shut = wood.withVolume(0);
+        assertEquals(0, shut.cellCount());
+        assertTrue(shut.isFaceFull(Face.NORTH));
+        assertEquals(0.15, shut.transmittance());
+        assertTrue(shut.isBoundary(Face.NORTH));
+        assertEquals(shut, shut.withVolume(500), "nothing to resize");
+    }
+
     /**
      * GEO-045: a geometry resized to a zone-boundary state's open volume keeps its faces and heat
      * data, its only cell holds exactly that volume, and several cells keep their shares.
