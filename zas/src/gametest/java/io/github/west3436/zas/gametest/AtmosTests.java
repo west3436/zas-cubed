@@ -20,6 +20,7 @@ import io.github.west3436.zas.engine.scheduler.AtmosWorkers;
 import io.github.west3436.zas.environment.Ambients;
 import io.github.west3436.zas.simulation.AtmosService;
 import io.github.west3436.zas.simulation.DimensionAtmos;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -28,7 +29,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -571,6 +574,33 @@ public final class AtmosTests {
                 netherZone.mixture().moles(),
                 "the Overworld changed the Nether's zone");
         h.succeed();
+    }
+
+    /**
+     * Left to the scheduler, every dimension's batch closes once a period, the Overworld's at its
+     * start, and no two on the same game tick, so that the server thread doesn't do all of their work
+     * at once (CORE-041, CORE-047).
+     */
+    @GameTest(template = "empty", batch = "zas_dimension_spread", timeoutTicks = 200)
+    public static void core_047_dimensions_close_on_different_game_ticks(GameTestHelper h) {
+        MinecraftServer server = h.getLevel().getServer();
+        int period = ZasServerConfig.scheduler().periodTicks();
+        h.runAfterDelay(period + 1L, () -> {
+            long now = server.getTickCount();
+            Map<Long, ResourceKey<Level>> closes = new HashMap<>();
+            for (ServerLevel level : server.getAllLevels()) {
+                long closed = service().dimensionFor(level).closedAtGameTick();
+                String name = level.dimension().location().toString();
+                h.assertTrue(
+                        now - closed >= 1 && now - closed <= period, name + " closed at " + closed + ", now " + now);
+                ResourceKey<Level> other = closes.put(closed, level.dimension());
+                h.assertTrue(other == null, name + " and " + other + " both closed at " + closed);
+            }
+            h.assertTrue(closes.size() > 1, "only one dimension");
+            long overworld = service().dimensionFor(h.getLevel()).closedAtGameTick();
+            h.assertValueEqual(overworld % period, 0L, "the Overworld's point in the period");
+            h.succeed();
+        });
     }
 
     /**

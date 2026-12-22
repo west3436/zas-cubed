@@ -418,7 +418,18 @@ public final class DimensionPipeline {
      * @return its sequence number
      */
     public long beginRelocation(long ticket, Relocation.Box box, int maxCells) {
-        return enqueue(new Relocation.Begin(nextSeq++, ticket, box, maxCells));
+        return beginRelocation(ticket, box, null, maxCells);
+    }
+
+    /**
+     * Queues the start of a move that takes only some of the box's blocks: of the zones wholly inside
+     * {@code box}, those that belong to {@code moving} are suspended ({@link Relocation.Begin}).
+     *
+     * @param moving the blocks that move, or null for all of the box
+     * @return its sequence number
+     */
+    public long beginRelocation(long ticket, Relocation.Box box, Relocation.Blocks moving, int maxCells) {
+        return enqueue(new Relocation.Begin(nextSeq++, ticket, box, moving, maxCells));
     }
 
     /**

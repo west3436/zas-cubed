@@ -3,8 +3,8 @@ package io.github.west3436.zas.life;
 import java.util.function.IntSupplier;
 
 /**
- * The cap on breath and hazard checks per server tick (LIFE-038). A check that would go over it
- * waits for the next tick. Server thread.
+ * The cap on breath and hazard checks per server tick (LIFE-038). A mob's check that would go over
+ * it waits for the next tick. Server thread.
  */
 public final class CheckBudget {
     private final IntSupplier cap;

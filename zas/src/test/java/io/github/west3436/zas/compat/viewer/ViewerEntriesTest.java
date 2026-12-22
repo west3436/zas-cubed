@@ -151,7 +151,7 @@ class ViewerEntriesTest {
                 new Chip(Icon.SPARK, Line.NONE, hint("ignition")),
                 new Chip(Icon.FLAME, Line.plain("537 °C"), hint("autoignition")),
                 new Chip(Icon.SHARE, Line.plain("CH₄ 5–15%"), hint("flammable_range")),
-                new Chip(Icon.SHARE, Line.plain("O₂ ≥14%"), hint("fire_oxygen")),
+                new Chip(Icon.SHARE, Line.plain("O₂ ≥14%"), hint("fire_oxygen_cool")),
                 new Chip(Icon.GAUGE, Line.plain("O₂ ≥10 kPa"), hint("fire_oxygen")),
                 new Chip(Icon.HEAT_OUT, Line.of("viewer.zas.kj_per_mol", "802"), hint("heat_released")));
         assertEquals(methane, entry(entries, "zas:methane_combustion", false).chips());
@@ -205,7 +205,7 @@ class ViewerEntriesTest {
                         new Chip(Icon.FLAME, Line.plain("537 °C"), hint("autoignition")),
                         new Chip(Icon.THERMOMETER, Line.plain("−23–2727 °C"), hint("temperature")),
                         new Chip(Icon.SHARE, Line.plain("CH₄ 5–15%"), hint("flammable_range")),
-                        new Chip(Icon.SHARE, Line.plain("O₂ ≥14%"), hint("fire_oxygen")),
+                        new Chip(Icon.SHARE, Line.plain("O₂ ≥14%"), hint("fire_oxygen_cool")),
                         new Chip(Icon.GAUGE, Line.plain("O₂ ≥10 kPa"), hint("fire_oxygen")),
                         new Chip(Icon.SHARE, Line.plain("O₂ 10–90%"), hint("concentration")),
                         new Chip(Icon.SHARE, Line.plain("N₂ 0–100%"), hint("concentration")),
@@ -259,19 +259,34 @@ class ViewerEntriesTest {
         ViewerData.Reaction page =
                 ViewerData.reactions(registry, List.of(hydrogen), () -> now[0]).get(0);
         ReactionEntry before = page.now();
-        assertTrue(before.chips().contains(new Chip(Icon.SHARE, Line.plain("O₂ ≥14%"), hint("fire_oxygen"))));
+        assertTrue(before.chips().contains(new Chip(Icon.SHARE, Line.plain("O₂ ≥14%"), hint("fire_oxygen_cool"))));
         assertTrue(before == page.now(), "a page is made once while nothing changes");
 
         now[0] = FIRE.withMinOxygenFraction(0.1).withMinOxygenKpa(2.5);
         ReactionEntry after = page.now();
-        assertTrue(after.chips().contains(new Chip(Icon.SHARE, Line.plain("O₂ ≥10%"), hint("fire_oxygen"))));
+        assertTrue(after.chips().contains(new Chip(Icon.SHARE, Line.plain("O₂ ≥10%"), hint("fire_oxygen_cool"))));
         assertTrue(after.chips().contains(new Chip(Icon.GAUGE, Line.plain("O₂ ≥2.5 kPa"), hint("fire_oxygen"))));
         assertEquals(before.reactants(), after.reactants());
 
         // Where no datapack defines oxygen, the threshold still shows, under the chip's own name.
         ReactionEntry bare = ViewerEntries.reaction(GasRegistry.EMPTY, hydrogen, FIRE, false);
-        assertTrue(bare.chips().contains(new Chip(Icon.SHARE, Line.plain("≥14%"), hint("fire_oxygen"))));
+        assertTrue(bare.chips().contains(new Chip(Icon.SHARE, Line.plain("≥14%"), hint("fire_oxygen_cool"))));
         assertTrue(bare.chips().contains(new Chip(Icon.GAUGE, Line.plain("≥10 kPa"), hint("fire_oxygen"))));
+    }
+
+    @Test
+    void compat_060_a_fuel_that_never_lights_itself_always_needs_the_oxygen_share() throws IOException {
+        ReactionDefinition def = ReactionFormatTest.parse("""
+                {
+                  "reactants": {"zas:methane": 1, "zas:oxygen": 2},
+                  "products": {"zas:carbon_dioxide": 1, "zas:water_vapor": 2},
+                  "enthalpy": -802000,
+                  "requires_ignition": true,
+                  "flammability": {"fuel": "zas:methane", "lower": 0.05, "upper": 0.15}
+                }
+                """).orElseThrow();
+        List<Chip> chips = ViewerEntries.reaction(shipped(), def, FIRE, false).chips();
+        assertTrue(chips.contains(new Chip(Icon.SHARE, Line.plain("O₂ ≥14%"), hint("fire_oxygen"))), chips.toString());
     }
 
     @Test

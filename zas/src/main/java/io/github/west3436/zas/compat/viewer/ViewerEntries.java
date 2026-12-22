@@ -242,11 +242,13 @@ public final class ViewerEntries {
                 share(registry, l.fuel(), ViewerNumbers.percentRange(l.lower(), l.upper())),
                 hint("flammable_range"))));
         if (limits.isPresent()) {
-            // Every reaction with flammability limits is a fire, and a fire needs this much oxygen.
+            // Every reaction with flammability limits is a fire, and a fire needs this much oxygen: at
+            // its fuel's autoignition temperature and above, only the pressure (FIRE-035).
+            boolean autoignites = Double.isFinite(limits.get().autoignition());
             out.add(new Chip(
                     Icon.SHARE,
                     oxygen(registry, "≥" + ViewerNumbers.percent(fire.minOxygenFraction())),
-                    hint("fire_oxygen")));
+                    hint(autoignites ? "fire_oxygen_cool" : "fire_oxygen")));
             out.add(new Chip(
                     Icon.GAUGE,
                     oxygen(registry, "≥" + ViewerNumbers.pressure(fire.minOxygenKpa())),

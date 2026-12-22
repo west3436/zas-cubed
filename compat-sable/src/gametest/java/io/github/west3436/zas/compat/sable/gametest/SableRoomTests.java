@@ -2,12 +2,16 @@ package io.github.west3436.zas.compat.sable.gametest;
 
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
+import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.ryanhcode.sable.sublevel.storage.HoldingSubLevel;
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason;
 import dev.ryanhcode.sable.sublevel.storage.serialization.SubLevelSerializer;
 import io.github.west3436.zas.api.atmosphere.ZoneInfo;
+import io.github.west3436.zas.api.relocation.RelocationOutcome;
+import io.github.west3436.zas.api.relocation.RelocationTicket;
+import io.github.west3436.zas.api.relocation.Relocations;
 import io.github.west3436.zas.persistence.AtmosPersistence;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -30,6 +34,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -78,6 +83,64 @@ public final class SableRoomTests {
         ZoneInfo[] room = new ZoneInfo[1];
         ServerSubLevel sub = assembled(d, room);
         h.assertFalse(sub.isRemoved(), "the sub-level is gone");
+        h.succeed();
+    }
+
+    /**
+     * A structure that reaches round a room that isn't its own is assembled from its blocks alone, as
+     * Create Aeronautics assembles one. Its cabin goes on board; the other room stays where it is with
+     * its gas, and doesn't stop the move though another mover holds it.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void compat_100_a_room_beside_the_structure_stays(GameTestHelper h) {
+        Deck d = new Deck(h, h.getLevel(), 30);
+        for (BlockPos p : BlockPos.betweenClosed(d.abs(5, 0, 0), d.abs(13, 5, 6))) {
+            d.level.setBlockAndUpdate(p, Deck.AIR);
+        }
+        d.box();
+        List<BlockPos> structure = new ArrayList<>();
+        // A boom along the box's side and a mast at its end, so the box round it all holds the other room.
+        for (BlockPos p : BlockPos.betweenClosed(d.abs(0, 0, 5), d.abs(12, 0, 5))) {
+            structure.add(p.immutable());
+        }
+        for (BlockPos p : BlockPos.betweenClosed(d.abs(12, 1, 5), d.abs(12, 4, 5))) {
+            structure.add(p.immutable());
+        }
+        for (BlockPos p : structure) {
+            d.level.setBlockAndUpdate(p, Deck.STONE);
+        }
+        for (BlockPos p : BlockPos.betweenClosed(d.abs(0, 0, 0), d.abs(4, 4, 4))) {
+            if (!d.level.getBlockState(p).isAir()) {
+                structure.add(p.immutable());
+            }
+        }
+        for (BlockPos p : BlockPos.betweenClosed(d.abs(6, 0, 0), d.abs(10, 4, 4))) {
+            BlockPos at = p.subtract(d.origin);
+            boolean wall = at.getX() == 6
+                    || at.getX() == 10
+                    || at.getY() == 0
+                    || at.getY() == 4
+                    || at.getZ() == 0
+                    || at.getZ() == 4;
+            d.level.setBlockAndUpdate(p, wall ? Deck.STONE : Deck.AIR);
+        }
+        ZoneInfo cabin = d.fill(d.abs(2, 2, 2));
+        ZoneInfo other = d.fill(d.abs(8, 2, 2));
+
+        RelocationTicket held =
+                Relocations.begin(d.level, BoundingBox.fromCorners(d.abs(6, 0, 0), d.abs(10, 4, 4)), Deck.SOURCE);
+        h.assertValueEqual(d.settle(held.begun()).outcome(), RelocationOutcome.BEGUN, "the other mover's begin");
+        ServerSubLevel sub = SubLevelAssemblyHelper.assembleBlocks(
+                d.level, d.abs(0, 0, 0), structure, new BoundingBox3i(d.abs(0, 0, 0), d.abs(12, 4, 5)));
+        d.ticks(3);
+        d.settle(Relocations.cancel(held));
+        d.tick();
+
+        d.same(cabin, d.zone(Deck.onBoard(sub, 2, 2, 2)), "the cabin on board");
+        ZoneInfo after = d.zone(d.abs(8, 2, 2));
+        h.assertValueEqual(after.id(), other.id(), "the other room's zone");
+        d.same(other, after, "the other room");
+        h.assertTrue(d.zoneAt(Deck.onBoard(sub, 8, 2, 2)).isEmpty(), "the other room is on board");
         h.succeed();
     }
 

@@ -24,6 +24,7 @@ import io.github.west3436.zas.engine.zone.MembershipListener;
 import io.github.west3436.zas.engine.zone.Zone;
 import io.github.west3436.zas.engine.zone.ZoneEvent;
 import io.github.west3436.zas.engine.zone.ZoneGraph;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -1363,7 +1364,8 @@ public final class DimensionEngine {
     /**
      * Suspends the zones wholly inside a box (GEO-046): they pause without news, so they keep their
      * gas and the block changes touching them are held (GEO-037). Zones with cells on both sides
-     * stay where they are and are listed. Fails whole.
+     * stay where they are and are listed, as are those the named blocks don't take along ({@link
+     * #goesWith}). Fails whole; a zone that stays never makes it fail.
      */
     private Relocation.Outcome begin(Relocation.Begin op) {
         if (dimensionPaused) {
@@ -1408,7 +1410,7 @@ public final class DimensionEngine {
             if (in == 0) {
                 continue;
             }
-            if (out > 0) {
+            if (out > 0 || (op.moving() != null && !goesWith(z, box, op.moving()))) {
                 straddling.add(z.id());
                 continue;
             }
@@ -1435,6 +1437,57 @@ public final class DimensionEngine {
         }
         relocating.put(op.ticket(), ids);
         return new Relocation.Outcome(op.seq(), Relocation.Status.BEGUN, ids, toArray(straddling), List.of(), 0, -1);
+    }
+
+    /**
+     * Whether a zone inside the box belongs to the blocks that move, and so goes with them: one of them
+     * is in it or against it, and together they close it in, so that nothing leads from it out of the
+     * box but through them. A mover names a hull's blocks, seldom the air inside, so the zone's cells
+     * alone can't tell. Blocks that stay don't count, not even as walls: a room they alone close in
+     * is another's.
+     */
+    private boolean goesWith(Zone z, Relocation.Box box, Relocation.Blocks moving) {
+        Set<Long> seen = new HashSet<>();
+        ArrayDeque<Long> open = new ArrayDeque<>();
+        boolean against = false;
+        for (long cell : z.cells()) {
+            long block = space.position(cell);
+            if (moving.contains(block)) {
+                against = true;
+            } else if (seen.add(block)) {
+                open.push(block);
+                for (Face f : Face.values()) {
+                    against |= moving.contains(beside(block, f));
+                }
+            }
+        }
+        if (!against) {
+            return false;
+        }
+        while (!open.isEmpty()) {
+            long block = open.pop();
+            for (Face f : Face.values()) {
+                long next = beside(block, f);
+                if (moving.contains(next)) {
+                    continue;
+                }
+                if (!box.contains(next)) {
+                    return false;
+                }
+                if (seen.add(next)) {
+                    open.push(next);
+                }
+            }
+        }
+        return true;
+    }
+
+    /** The block position next to one, across a face. */
+    private static long beside(long block, Face f) {
+        return SectionKeys.block(
+                SectionKeys.blockX(block) + f.dx(),
+                SectionKeys.blockY(block) + f.dy(),
+                SectionKeys.blockZ(block) + f.dz());
     }
 
     /** Lets a ticket's zones resume where they are, as quietly as they paused. */

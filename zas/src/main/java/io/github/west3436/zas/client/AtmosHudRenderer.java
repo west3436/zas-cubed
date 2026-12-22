@@ -3,6 +3,7 @@ package io.github.west3436.zas.client;
 import com.mojang.blaze3d.systems.RenderSystem;
 import io.github.west3436.zas.ZasMod;
 import io.github.west3436.zas.config.ZasClientConfig;
+import io.github.west3436.zas.config.ZasClientConfig.HudSide;
 import io.github.west3436.zas.hud.AtmosHudPayload;
 import io.github.west3436.zas.hud.ClientAtmosHud;
 import io.github.west3436.zas.hud.HudLevels;
@@ -22,16 +23,18 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Draws the atmosphere HUD (CLIENT-001, CLIENT-008, CLIENT-009, CLIENT-014): one alert per reading
- * at warning or worse, in a column at the right edge of the screen, as vg's screen alerts are. Each
- * is vg's icon for that alert with the reading beside it, in the client's display units
- * (CLIENT-006): yellow for a warning, red for a danger. Above the column, where a full column
- * doesn't reach it and it doesn't move the alerts, is the internals indicator: vg's internals icon
- * with the tank's pressure beside it, if there is a tank.
+ * at warning or worse, in a column at the right edge of the screen, as vg's screen alerts are, or
+ * where the client config puts it ({@link HudColumn}). Each is vg's icon for that alert with the
+ * reading beside it, in the client's display units (CLIENT-006): yellow for a warning, red for a
+ * danger. Above the column, where a full column doesn't reach it and it doesn't move the alerts, is
+ * the internals indicator: vg's internals icon with the tank's pressure beside it, if there is a
+ * tank.
  *
  * <p>Colour is never the only cue (CLIENT-014): low and high pressure and cold and heat have
  * different icons, and every danger icon flashes with vg's two-frame animation while warnings stay
  * still. Internals off, on and failing have different icons, and failing flashes. The HUD is hidden
- * while nothing shows it ({@link AtmosHudPayload#shown}), and with the rest of the GUI (F1).
+ * while nothing shows it ({@link AtmosHudPayload#shown}), with the rest of the GUI (F1), and by the
+ * client config.
  *
  * <p>While the player holds an analyzer, every reading shows ({@link AtmosHudPayload#shows}): a safe
  * one in plain white with no icon, since vg's icons are all alerts (CLIENT-008, CONT-034).
@@ -40,10 +43,7 @@ public final class AtmosHudRenderer {
     /** The layer's id. */
     public static final ResourceLocation LAYER = ResourceLocation.fromNamespaceAndPath(ZasMod.MOD_ID, "atmos_hud");
 
-    private static final int ICON = 16;
-    private static final int ROW = ICON + 2;
-    private static final int MARGIN = 2;
-    private static final int MAX_ALERTS = 4;
+    private static final int ICON = HudColumn.ICON;
     private static final int WARNING_COLOUR = 0xFFFFFF55;
     private static final int DANGER_COLOUR = 0xFFFF5555;
     private static final int TANK_ON_COLOUR = 0xFFFFFFFF;
@@ -90,25 +90,27 @@ public final class AtmosHudRenderer {
     private static void render(GuiGraphics g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
         AtmosHudPayload hud = ClientAtmosHud.current();
-        if (mc.options.hideGui || mc.player == null || !hud.shown()) {
+        HudSide side = ZasClientConfig.hudSide();
+        if (mc.options.hideGui || mc.player == null || !hud.shown() || side == HudSide.OFF) {
             return;
         }
         List<Alert> alerts = alerts(hud);
         Font font = mc.font;
-        int x = g.guiWidth() - MARGIN - ICON;
-        int y = g.guiHeight() / 2 - alerts.size() * ROW / 2;
+        HudColumn column = HudColumn.on(
+                g.guiWidth(), g.guiHeight(), alerts.size(), side == HudSide.LEFT, ZasClientConfig.hudOffset());
+        int y = column.alertsY();
         long now = Util.getMillis();
         RenderSystem.enableBlend();
         for (Alert a : alerts) {
             int colour = a.icon() == null ? SAFE_COLOUR : a.danger() ? DANGER_COLOUR : WARNING_COLOUR;
-            row(g, font, a.icon(), a.danger(), a.reading(), colour, x, y, now);
-            y += ROW;
+            row(g, font, a.icon(), a.danger(), a.reading(), colour, column, y, now);
+            y += HudColumn.ROW;
         }
-        internals(g, font, hud, x, g.guiHeight() / 2 - MAX_ALERTS * ROW / 2 - ROW, now);
+        internals(g, font, hud, column, now);
         RenderSystem.disableBlend();
     }
 
-    /** One row: an icon, flashing or not, or none for a safe reading, with a text to its left. */
+    /** One row: an icon, flashing or not, or none for a safe reading, with a text beside it. */
     private static void row(
             GuiGraphics g,
             Font font,
@@ -116,28 +118,28 @@ public final class AtmosHudRenderer {
             boolean flashing,
             Component text,
             int colour,
-            int x,
+            HudColumn column,
             int y,
             long now) {
         if (icon != null) {
             int frame = flashing && icon.frames > 1 ? (int) ((now / icon.frameMillis) % icon.frames) : 0;
-            g.blit(icon.texture, x, y, ICON, ICON, 0, frame * 32, 32, 32, 32, 32 * icon.frames);
+            g.blit(icon.texture, column.iconX(), y, ICON, ICON, 0, frame * 32, 32, 32, 32, 32 * icon.frames);
         }
-        int width = font.width(text);
-        g.drawString(font, text, x - 3 - width, y + (ICON - font.lineHeight) / 2 + 1, colour, true);
+        g.drawString(font, text, column.textX(font.width(text)), y + (ICON - font.lineHeight) / 2 + 1, colour, true);
     }
 
     /** The internals indicator (CLIENT-009): the icon for what they do, and the tank's pressure if there is a tank. */
-    private static void internals(GuiGraphics g, Font font, AtmosHudPayload hud, int x, int y, long now) {
+    private static void internals(GuiGraphics g, Font font, AtmosHudPayload hud, HudColumn column, long now) {
+        int y = column.internalsY();
         Component tank = hud.tankKpa() < 0
                 ? Component.empty()
                 : Component.translatable("hud.zas.tank", pressure(hud.tankKpa(), 0));
         switch (hud.internals()) {
             case AtmosHudPayload.INTERNALS_ON ->
-                row(g, font, Icon.INTERNALS_ON, false, tank, TANK_ON_COLOUR, x, y, now);
+                row(g, font, Icon.INTERNALS_ON, false, tank, TANK_ON_COLOUR, column, y, now);
             case AtmosHudPayload.INTERNALS_FAILING ->
-                row(g, font, Icon.INTERNALS_FAILING, true, tank, DANGER_COLOUR, x, y, now);
-            default -> row(g, font, Icon.INTERNALS_OFF, false, tank, TANK_OFF_COLOUR, x, y, now);
+                row(g, font, Icon.INTERNALS_FAILING, true, tank, DANGER_COLOUR, column, y, now);
+            default -> row(g, font, Icon.INTERNALS_OFF, false, tank, TANK_OFF_COLOUR, column, y, now);
         }
     }
 

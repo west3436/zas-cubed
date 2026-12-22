@@ -20,6 +20,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
@@ -44,10 +45,11 @@ import org.jetbrains.annotations.Nullable;
  * and temperature can harm (not in {@code zas:atmosphere_immune}, LIFE-015). Entities are staggered
  * by id so they spread over the interval (LIFE-033), and a check runs again at once whenever the
  * eyes enter or leave a fluid or the internals are switched on or off (LIFE-029). A server tick
- * runs at most {@code max_checks_per_tick} checks; one due beyond that waits for the next tick
- * (LIFE-038). A check switches off internals left with nothing to breathe from ({@link
- * Internals#offWithoutSource}, LIFE-029), takes the verdict ({@link BreathingRules#assess}),
- * applies the gases' hazard profiles for the seconds since the last check ({@link GasHazards}),
+ * runs at most {@code max_checks_per_tick} checks; one due beyond that waits for the next tick,
+ * and then counts the ticks it waited, but a player's never waits (LIFE-038). A check switches off
+ * internals left with nothing to breathe from ({@link Internals#offWithoutSource}, LIFE-029),
+ * takes the verdict ({@link BreathingRules#assess}), applies the gases' hazard profiles for the
+ * seconds since the last check ({@link GasHazards}),
  * adds the O2 used to its zone's respiration ({@link Respiration}), deals the pressure and
  * temperature damage ({@link EnvironmentHazards}) and runs other mods' hazard handlers ({@link
  * HandledHazards}). Rates are per second, so the interval changes smoothness, not speed.
@@ -164,9 +166,9 @@ public final class Breathers {
 
     /**
      * Asks for an entity's check on its next tick, not at its turn in the interval: for a change that
-     * decides its breath at once, as switching its internals does (LIFE-029). The check still waits
-     * for room under the per-tick cap (LIFE-038). Nothing for an entity no check has reached yet:
-     * its first comes at once anyway. Server thread.
+     * decides its breath at once, as switching its internals does (LIFE-029). A mob's check still
+     * waits for room under the per-tick cap (LIFE-038). Nothing for an entity no check has reached
+     * yet: its first comes at once anyway. Server thread.
      */
     static void checkSoon(LivingEntity entity) {
         BreathState state = entity.getExistingDataOrNull(STATE);
@@ -178,7 +180,8 @@ public final class Breathers {
     /**
      * One tick of a checked entity at game time {@code now}: its check if one is due, or if its eyes
      * entered or left a fluid since the last, or one was asked for ({@link #checkSoon}), and the
-     * budget has room for it.
+     * budget has room for it. A player's check runs whether or not there is room: more mobs than the
+     * cap allows for would otherwise keep players from being checked at all.
      *
      * @return its state
      */
@@ -188,7 +191,7 @@ public final class Breathers {
         boolean inFluid = Breathing.vanilla(entity).source() == BreathSource.FLUID;
         boolean fluidChanged = state.lastCheck() >= 0 && state.inFluid() != inFluid;
         if (due(state, entity, now, interval) || fluidChanged || state.asked()) {
-            if (budget.take(now)) {
+            if (budget.take(now) || entity instanceof Player) {
                 check(entity, level, state, now, interval);
             } else {
                 state.defer();
@@ -236,13 +239,15 @@ public final class Breathers {
     }
 
     /**
-     * Runs one check at game time {@code now}.
+     * Runs one check at game time {@code now}. It counts the time since the last, but no more than
+     * the entity ticked for: the interval, and the ticks the check waited under the per-tick cap.
      *
-     * @param interval the check interval in game ticks, which bounds the seconds counted
+     * @param interval the check interval in game ticks
      */
     private static void check(LivingEntity entity, ServerLevel level, BreathState state, long now, int interval) {
         long last = state.lastCheck();
-        double seconds = last < 0 ? 0 : Math.clamp(now - last, 0, interval) / 20.0;
+        int waited = state.deferredTicks();
+        double seconds = (last < 0 ? waited : Math.clamp(now - last, 0, interval + waited)) / 20.0;
         Internals.offWithoutSource(entity);
         BreathingRules.Assessment a = BreathingRules.assess(entity);
         Breathability verdict = a.verdict();
@@ -390,7 +395,7 @@ public final class Breathers {
 
     /**
      * For GameTests: what the breathing hook does on a tick at game time {@code now}, before it
-     * touches the air meter: the check, if one is due and the server's budget has room. A test
+     * touches the air meter: the check, if one is due and the server's budget lets it run. A test
      * drives the cadence with it.
      *
      * @return the entity's state after it

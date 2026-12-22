@@ -644,4 +644,76 @@ public final class HazardTests {
         }
         h.succeed();
     }
+
+    /**
+     * With far more mobs than the cap allows for, for 10 s, a player is still checked once per
+     * interval, though every mob comes before it each tick (LIFE-038, LIFE-007).
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void life_038_players_are_checked_on_time_however_many_mobs_wait(GameTestHelper h) {
+        try (Lab lab = new Lab(h, 254)) {
+            lab.room(0, Map.of(StandardAir.NITROGEN, 80.0, StandardAir.OXYGEN, 21.0), StandardAir.TEMPERATURE);
+            List<Pig> pigs = new ArrayList<>();
+            for (int i = 0; i < 60; i++) {
+                pigs.add(lab.mob(EntityType.PIG, 0));
+            }
+            FakePlayer player = lab.player(0);
+            CheckBudget budget = new CheckBudget(() -> 1);
+            int interval = BreathingConfig.checkIntervalTicks();
+            long t0 = lab.r.level.getGameTime();
+            int checks = 0;
+            for (long t = t0; t < t0 + 200; t++) {
+                for (Pig p : pigs) {
+                    Breathers.tickAt(p, t, budget);
+                }
+                BreathState state = Breathers.tickAt(player, t, budget);
+                h.assertFalse(state.deferred(), "the player waits, " + (t - t0) + " ticks in");
+                h.assertTrue(t - state.lastCheck() < interval, "the player was last checked at " + state.lastCheck());
+                checks += state.lastCheck() == t ? 1 : 0;
+            }
+            h.assertTrue(checks >= 200 / interval, "the player was checked " + checks + " times");
+            h.assertTrue(
+                    pigs.stream().anyMatch(p -> p.getData(Breathers.STATE).deferred()), "the mobs weren't too many");
+        }
+        h.succeed();
+    }
+
+    /**
+     * A check that waited under the cap counts the whole time since the last, so a hazard deals what
+     * it would have (LIFE-038). Time an entity didn't tick through isn't counted beyond an interval.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void life_038_a_check_that_waited_counts_the_wait(GameTestHelper h) {
+        try (Lab lab = new Lab(h, 255)) {
+            lab.room(0, Map.of(), StandardAir.TEMPERATURE);
+            CheckBudget none = new CheckBudget(() -> 0);
+            CheckBudget room = new CheckBudget(() -> 10);
+            long t0 = lab.r.level.getGameTime();
+            Zombie waited = lab.mob(EntityType.ZOMBIE, 0);
+            Breathers.tickAt(waited, t0, room);
+            for (long t = t0 + 1; t < t0 + 100; t++) {
+                Breathers.tickAt(waited, t, none);
+            }
+            h.assertTrue(waited.getData(Breathers.STATE).deferred(), "the zombie's check didn't wait");
+            close(h, lost(waited), 0, 0, "the damage while the check waited");
+            Breathers.tickAt(waited, t0 + 100, room);
+            EnvironmentHazards.Exposure x = BreathingRules.assess(waited).exposure();
+            double rate = x.decompression() + x.frostbite();
+            close(h, lost(waited), 5 * rate, 1e-4, "the zombie's damage in 5 s");
+
+            // Its first check, too.
+            Zombie first = lab.mob(EntityType.ZOMBIE, 0);
+            for (long t = t0; t < t0 + 60; t++) {
+                Breathers.tickAt(first, t, none);
+            }
+            Breathers.tickAt(first, t0 + 60, room);
+            close(h, lost(first), 3 * rate, 1e-4, "the damage of a first check 3 s late");
+
+            Zombie frozen = lab.mob(EntityType.ZOMBIE, 0);
+            Breathers.tickAt(frozen, t0, room);
+            Breathers.tickAt(frozen, t0 + 1000, room);
+            close(h, lost(frozen), 2 * rate, 1e-4, "the damage of a zombie that didn't tick for 50 s");
+        }
+        h.succeed();
+    }
 }

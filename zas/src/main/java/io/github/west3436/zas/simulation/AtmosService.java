@@ -14,6 +14,7 @@ import io.github.west3436.zas.engine.scheduler.SchedulerSettings;
 import io.github.west3436.zas.geometry.Geometries;
 import io.github.west3436.zas.persistence.HostedChunks;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -41,7 +42,8 @@ import org.slf4j.Logger;
  *
  * <p><b>Timing.</b> At the end of each server tick ({@link ServerTickEvent.Post}), for each level
  * in the server's order: a batch that closed {@code apply_delay_ticks} ago is applied, then, every
- * {@code period_ticks}, the next batch closes (CORE-041). Batch work on the server thread shares
+ * {@code period_ticks}, the next batch closes (CORE-041), each dimension's at its own point in the
+ * period ({@link SchedulerSettings#offset}). Batch work on the server thread shares
  * one budget per game tick (CORE-047); applying is never split. Results are applied at a fixed
  * game tick whatever the worker's timing, so threaded and single-threaded runs agree (CORE-071).
  *
@@ -67,6 +69,12 @@ public final class AtmosService {
     private final ExecutorService workers;
     private final Map<ResourceKey<Level>, DimensionAtmos> dimensions = new ConcurrentHashMap<>();
     private final Relocator relocator = new Relocator(this);
+
+    /**
+     * Each level's place among them, which sets when its batches close ({@link
+     * SchedulerSettings#offset}). A level keeps it until it unloads. Server thread.
+     */
+    private final Map<ResourceKey<Level>, Integer> places = new HashMap<>();
 
     private AtmosService(MinecraftServer server) {
         this.server = server;
@@ -119,6 +127,7 @@ public final class AtmosService {
                 if (d != null) {
                     d.shutdown("level unloaded");
                 }
+                s.places.remove(level.dimension());
             }
         });
     }
@@ -260,7 +269,7 @@ public final class AtmosService {
             if (d.dueAt(gameTick, timing)) {
                 d.apply();
             }
-            if (timing.closesAt(gameTick)) {
+            if (timing.closesAt(gameTick - timing.offset(place(level)))) {
                 d.close(gameTick, timing, () -> System.nanoTime() - start > budget);
             }
         }
@@ -271,6 +280,19 @@ public final class AtmosService {
         if (logInterval > 0 && gameTick % logInterval == 0) {
             logProfile();
         }
+    }
+
+    /** A level's place among them: the first one free, so 0 for the overworld, which ticks first. */
+    private int place(ServerLevel level) {
+        Integer place = places.get(level.dimension());
+        if (place == null) {
+            place = 0;
+            while (places.containsValue(place)) {
+                place++;
+            }
+            places.put(level.dimension(), place);
+        }
+        return place;
     }
 
     /**

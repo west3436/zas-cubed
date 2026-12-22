@@ -1,5 +1,6 @@
 package io.github.west3436.zas.compat.sable.mixin;
 
+import io.github.west3436.zas.compat.sable.SableHooks;
 import io.github.west3436.zas.compat.sable.SableVersions;
 import java.util.List;
 import java.util.Set;
@@ -74,8 +75,12 @@ public final class SableMixinPlugin implements IMixinConfigPlugin {
         return null;
     }
 
+    /** Tells {@link SableHooks} the target is there, and whether it still has the method to hook. */
     @Override
-    public void preApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {}
+    public void preApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
+        SableHooks.applying(
+                targetClassName, method -> targetClass.methods.stream().anyMatch(m -> method.equals(m.name + m.desc)));
+    }
 
     @Override
     public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {}
