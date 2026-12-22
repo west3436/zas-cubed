@@ -2,6 +2,7 @@ package io.github.west3436.zas.example.gametest;
 
 import io.github.west3436.zas.api.atmosphere.Atmospheres;
 import io.github.west3436.zas.api.atmosphere.ZoneInfo;
+import io.github.west3436.zas.api.capability.IGasHandler;
 import io.github.west3436.zas.api.gas.GasMixture;
 import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.gas.GasProperties;
@@ -43,6 +44,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.WallTorchBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -199,11 +201,40 @@ public final class ExampleWithZasTests {
                 .thenSucceed();
     }
 
+    /** A gas tank broken in a sealed room lets its gas out into the room (API-040). */
+    @GameTest(template = "empty", batch = "api_047_tank", timeoutTicks = WAIT_TICKS)
+    public static void api_047_a_broken_tank_empties_into_the_room(GameTestHelper h) {
+        Room room = Room.build(h, Blocks.STONE, 20);
+        BlockPos tank = room.origin().offset(1, 1, 1);
+        room.level().setBlockAndUpdate(tank, ExampleContent.GAS_TANK.get().defaultBlockState());
+        room.addRadon(); // gas in the room has ZAS³ make it a zone
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertFalse(room.zone().breached(), "the room isn't sealed yet"))
+                .thenExecute(() -> {
+                    fill(room.level(), tank);
+                    h.assertTrue(room.zone().mixture().moles(CO2) < EPS, "the room holds CO2 before the tank breaks");
+                    room.level().destroyBlock(tank, false);
+                })
+                .thenWaitUntil(() -> {
+                    double moles = room.zone().mixture().moles(CO2);
+                    h.assertTrue(Math.abs(moles - 40) < EPS, "the room's CO2 is " + moles + " mol, not the tank's 40");
+                })
+                .thenSucceed();
+    }
+
+    /** Puts 40 mol of CO2 in a gas tank. */
+    private static void fill(ServerLevel level, BlockPos tank) {
+        ((IGasHandler) level.getBlockEntity(tank))
+                .fill(new GasParcel(Map.of(CO2, 40.0), StandardAir.TEMPERATURE), IGasHandler.Action.EXECUTE);
+    }
+
     /**
      * The worked mover leaves nothing behind (API-065, CONT-156): a sealed room with a content airlock
      * in its wall, a barrel of diamonds, a generator holding coal, and a torch and both controllers on
-     * its walls moves 6 blocks east. Nothing drops at either site, each item is in its block at the destination once, both of the
-     * airlock's blocks stand there, and the room arrives with them.
+     * its walls moves 6 blocks east, with a gas tank and a button that was just pressed. Nothing drops at
+     * either site, each item is in its block at the destination once, both of the airlock's blocks stand
+     * there, the tank still holds its gas and the room none of it, the button comes out again, and the
+     * room arrives with them.
      */
     @GameTest(template = "empty", batch = "api_065_mover", timeoutTicks = WAIT_TICKS)
     public static void api_065_the_mover_leaves_nothing_behind(GameTestHelper h) {
@@ -235,6 +266,15 @@ public final class ExampleWithZasTests {
                 .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH);
         BlockPos onSouthWall = o.offset(3, 2, 3);
         level.setBlockAndUpdate(onSouthWall, airlockController);
+        BlockPos tank = o.offset(2, 1, 3);
+        level.setBlockAndUpdate(tank, ExampleContent.GAS_TANK.get().defaultBlockState());
+        fill(level, tank);
+        BlockPos button = o.offset(1, 2, 2); // on the west wall
+        level.setBlockAndUpdate(
+                button,
+                Blocks.STONE_BUTTON
+                        .defaultBlockState()
+                        .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST));
         room.addRadon(); // gas in the room has ZAS³ make it a zone
 
         BoundingBox box = BoundingBox.fromCorners(o, o.offset(4, 4, 4));
@@ -249,6 +289,7 @@ public final class ExampleWithZasTests {
                     // The coal goes in now, or the generator would burn it while the room seals.
                     ItemStack left = fuel(level, generator).insertItem(0, new ItemStack(Items.COAL, 2), false);
                     h.assertTrue(left.isEmpty(), "the generator didn't take the coal");
+                    ((ButtonBlock) Blocks.STONE_BUTTON).press(level.getBlockState(button), level, button, null);
                     moved.set(ShipMover.move(level, box, Destination.offset(level, east)));
 
                     // In the same tick: no block has ticked since the move.
@@ -274,6 +315,11 @@ public final class ExampleWithZasTests {
                             level.getBlockState(onNorthWall.offset(east)), areaController, "the area air controller");
                     h.assertValueEqual(
                             level.getBlockState(onSouthWall.offset(east)), airlockController, "the airlock controller");
+                    h.assertTrue(pressed(level, button.offset(east)), "the button came out as it moved");
+                    h.assertTrue(
+                            level.getBlockEntity(tank.offset(east)) instanceof IGasHandler handler
+                                    && Math.abs(handler.contents().moles(CO2) - 40) < EPS,
+                            "the moved tank doesn't hold its 40 mol");
                 })
                 .thenWaitUntil(() -> h.assertTrue(moved.get().isDone(), "the move hasn't completed"))
                 .thenExecute(() -> {
@@ -282,9 +328,16 @@ public final class ExampleWithZasTests {
                     ZoneInfo arrived = Atmospheres.zoneAt(level, middle)
                             .orElseThrow(() -> new GameTestAssertException("no room at the destination"));
                     h.assertFalse(arrived.breached(), "the moved room is open");
+                    h.assertTrue(arrived.mixture().moles(CO2) < 20, "the tank let its gas out: " + arrived.mixture());
                     nothingDropped.run();
                 })
+                .thenWaitUntil(() -> h.assertFalse(pressed(level, button.offset(east)), "the button stays pressed"))
                 .thenSucceed();
+    }
+
+    private static boolean pressed(ServerLevel level, BlockPos button) {
+        BlockState state = level.getBlockState(button);
+        return state.is(Blocks.STONE_BUTTON) && state.getValue(BlockStateProperties.POWERED);
     }
 
     private static Block content(String name) {

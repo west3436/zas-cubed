@@ -20,6 +20,7 @@ import io.github.west3436.zas.api.event.ZoneCreatedEvent;
 import io.github.west3436.zas.api.event.ZoneDissolvedEvent;
 import io.github.west3436.zas.api.event.ZoneMergedEvent;
 import io.github.west3436.zas.api.event.ZonePausedEvent;
+import io.github.west3436.zas.api.event.ZoneRelocatedEvent;
 import io.github.west3436.zas.api.event.ZoneResumedEvent;
 import io.github.west3436.zas.api.event.ZoneSealedEvent;
 import io.github.west3436.zas.api.event.ZoneSplitEvent;
@@ -27,6 +28,9 @@ import io.github.west3436.zas.api.gas.GasMixture;
 import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.gas.StandardAir;
 import io.github.west3436.zas.api.life.Breathing;
+import io.github.west3436.zas.api.life.ExtraSlotKind;
+import io.github.west3436.zas.api.life.ExtraSlotProvider;
+import io.github.west3436.zas.api.life.ExtraSlots;
 import io.github.west3436.zas.api.life.Hazard;
 import io.github.west3436.zas.api.life.HazardExposure;
 import io.github.west3436.zas.api.life.HazardHandler;
@@ -37,6 +41,7 @@ import io.github.west3436.zas.api.reaction.ReactionContext;
 import io.github.west3436.zas.api.reaction.ReactionType;
 import io.github.west3436.zas.api.reaction.Reactions;
 import io.github.west3436.zas.example.AtmosphereAlarm;
+import io.github.west3436.zas.example.BackSlot;
 import io.github.west3436.zas.example.CatalyticConverter;
 import io.github.west3436.zas.example.ExampleAddonMod;
 import io.github.west3436.zas.example.ExampleContent;
@@ -44,7 +49,9 @@ import io.github.west3436.zas.example.ExampleHazards;
 import io.github.west3436.zas.example.ExampleLifeSupport;
 import io.github.west3436.zas.example.GasTankBlockEntity;
 import io.github.west3436.zas.example.OutpostAir;
+import io.github.west3436.zas.example.ShipMover;
 import io.github.west3436.zas.example.ShutterBlockEntity;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -65,6 +72,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Stray;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -259,6 +267,68 @@ public final class ExampleAddonTests {
         h.assertTrue(pig.getHealth() < full, "the dose did no harm");
         handler(ExampleHazards.SICKNESS).apply(exposure);
         h.assertFalse(pig.hasEffect(MobEffects.WEAKNESS), "a pig breathing none of the gas got sick");
+        h.succeed();
+    }
+
+    /**
+     * Two checks close together each harm in full: the dose's damage type is in {@code
+     * #minecraft:bypasses_cooldown}, so vanilla doesn't drop the second.
+     */
+    @GameTest(template = "empty")
+    public static void api_047_a_dose_soon_after_another_harms_in_full(GameTestHelper h) {
+        Pig pig = h.spawnWithNoFreeWill(EntityType.PIG, POS);
+        float full = pig.getHealth();
+        GasMixture room = new GasMixture(Map.of(ExampleHazards.RADON, 1000.0), StandardAir.TEMPERATURE, 27_000);
+        HazardExposure exposure =
+                new HazardExposure(pig, ExampleHazards.RADON, Breathing.of(pig), Optional.of(room), 1);
+        double dose = 0.01 * exposure.surroundingPressure();
+        for (int doses = 1; doses <= 2; doses++) {
+            handler(ExampleHazards.DOSE).apply(exposure);
+            double harm = full - pig.getHealth();
+            // An entity's health is a float.
+            h.assertTrue(
+                    Math.abs(harm - doses * dose) < 1e-4, doses + " doses harmed " + harm + " HP, not " + doses * dose);
+        }
+        h.succeed();
+    }
+
+    /** The provider gives the very stack an entity has on its back, and nothing for one without (LIFE-028). */
+    @GameTest(template = "empty")
+    public static void api_047_the_back_slot_gives_what_is_in_it(GameTestHelper h) {
+        ExtraSlotProvider provider = ExtraSlots.registered().stream()
+                .filter(r -> r.id().equals(BackSlot.ID))
+                .findFirst()
+                .orElseThrow(() -> new GameTestAssertException("the back slot isn't registered"))
+                .provider();
+        Pig pig = h.spawnWithNoFreeWill(EntityType.PIG, POS);
+        List<ItemStack> worn = new ArrayList<>();
+        provider.items(pig, (stack, kind) -> worn.add(stack));
+        h.assertTrue(worn.isEmpty(), "a pig with nothing on its back wears " + worn);
+
+        ItemStack tank = new ItemStack(ExampleContent.OXYGEN_TANK.get());
+        BackSlot.set(pig, tank);
+        provider.items(pig, (stack, kind) -> {
+            h.assertValueEqual(kind, ExtraSlotKind.OTHER, "the kind of slot");
+            worn.add(stack);
+        });
+        h.assertTrue(worn.size() == 1 && worn.getFirst() == tank, "the pig wears " + worn + ", not the tank itself");
+        h.succeed();
+    }
+
+    /** A zone that burns and is moved burns on under its new id, and the alarm follows it there (API-066). */
+    @GameTest(template = "empty")
+    public static void api_047_the_alarm_follows_a_zone_that_is_moved(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        ServerLevel nether = level.getServer().getLevel(Level.NETHER);
+        BlockPos pos = h.absolutePos(POS);
+        ZoneId here = new ZoneId(101);
+        ZoneId there = new ZoneId(102);
+        NeoForge.EVENT_BUS.post(new FireIgnitedEvent(level, here, pos));
+        NeoForge.EVENT_BUS.post(new ZoneRelocatedEvent(nether, there, pos, level.dimension(), here, ShipMover.MOVER));
+        h.assertFalse(AtmosphereAlarm.burningZones(level).contains(here), "the zone still burns where it left");
+        h.assertTrue(AtmosphereAlarm.burningZones(nether).contains(there), "the zone doesn't burn where it went");
+        NeoForge.EVENT_BUS.post(new FireExtinguishedEvent(nether, there, pos));
+        h.assertFalse(AtmosphereAlarm.burningZones(nether).contains(there), "a zone that went out still burns");
         h.succeed();
     }
 

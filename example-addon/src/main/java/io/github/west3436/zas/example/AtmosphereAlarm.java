@@ -12,6 +12,7 @@ import io.github.west3436.zas.api.event.ZoneCreatedEvent;
 import io.github.west3436.zas.api.event.ZoneDissolvedEvent;
 import io.github.west3436.zas.api.event.ZoneMergedEvent;
 import io.github.west3436.zas.api.event.ZonePausedEvent;
+import io.github.west3436.zas.api.event.ZoneRelocatedEvent;
 import io.github.west3436.zas.api.event.ZoneResumedEvent;
 import io.github.west3436.zas.api.event.ZoneSealedEvent;
 import io.github.west3436.zas.api.event.ZoneSplitEvent;
@@ -114,6 +115,23 @@ public final class AtmosphereAlarm {
     @SubscribeEvent
     public static void onResumed(ZoneResumedEvent event) {
         follow(event.level(), event.zone());
+    }
+
+    /**
+     * A mover took the zone along with its blocks (API-066). This is the move's only event, and in
+     * another dimension the zone has a new id.
+     */
+    @SubscribeEvent
+    public static void onRelocated(ZoneRelocatedEvent event) {
+        ServerLevel left = event.level().getServer().getLevel(event.fromDimension());
+        if (left != null) {
+            follow(left, event.from());
+        }
+        follow(event.level(), event.zone());
+        if (BURNING.getOrDefault(event.fromDimension(), new HashSet<>()).remove(event.from())) {
+            BURNING.computeIfAbsent(event.level().dimension(), dimension -> new HashSet<>())
+                    .add(event.zone());
+        }
     }
 
     @SubscribeEvent

@@ -4,7 +4,10 @@ import io.github.west3436.zas.api.event.HazardTickEvent;
 import io.github.west3436.zas.api.gas.GasTag;
 import io.github.west3436.zas.api.life.HazardExposure;
 import io.github.west3436.zas.api.life.HazardHandlers;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
@@ -26,6 +29,13 @@ public final class ExampleHazards {
     /** The radioactive gases handler's id. */
     public static final ResourceLocation SICKNESS = id("radiation_sickness");
 
+    /**
+     * The dose's damage type, {@code data/zas_example/damage_type/radiation.json}. It is in {@code
+     * #minecraft:bypasses_cooldown}: vanilla otherwise drops a hit within half a second of one as large,
+     * and with it most of a hazard's damage where the server checks breaths more often than that.
+     */
+    public static final ResourceKey<DamageType> RADIATION = ResourceKey.create(Registries.DAMAGE_TYPE, id("radiation"));
+
     private static final double HP_PER_KPA_SECOND = 0.01;
     private static final int SICKNESS_TICKS = 100;
 
@@ -42,14 +52,14 @@ public final class ExampleHazards {
 
     /**
      * Radon around an entity irradiates it, whatever it breathes. ZAS³ deals nothing for a handler, so
-     * this deals its own damage. It scales by the check's seconds, so that the check interval changes
-     * how smooth this is and not how fast.
+     * this deals its own damage, of its own type ({@link #RADIATION}). It scales by the check's seconds,
+     * so that the check interval changes how smooth this is and not how fast.
      */
     private static void dose(HazardExposure exposure) {
         LivingEntity entity = exposure.entity();
         double damage = HP_PER_KPA_SECOND * exposure.surroundingPressure() * exposure.seconds();
         if (damage > 0) {
-            entity.hurt(entity.damageSources().magic(), (float) damage);
+            entity.hurt(entity.damageSources().source(RADIATION), (float) damage);
         }
     }
 
