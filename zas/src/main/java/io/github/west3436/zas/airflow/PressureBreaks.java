@@ -1,5 +1,6 @@
 package io.github.west3436.zas.airflow;
 
+import io.github.west3436.zas.change.ChunkEdges;
 import io.github.west3436.zas.engine.scheduler.PressureBreak;
 import io.github.west3436.zas.geometry.Geometries;
 import java.util.List;
@@ -7,8 +8,6 @@ import java.util.function.LongPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.LevelChunk;
 
 /**
  * Breaks the fragile blocks a pressure difference broke, on the server thread, with the result
@@ -37,27 +36,12 @@ public final class PressureBreaks {
         int broken = 0;
         for (PressureBreak b : breaks) {
             BlockPos pos = BlockPos.of(b.block());
-            int x = pos.getX();
-            int z = pos.getZ();
-            LevelChunk chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
-            if (chunk == null
-                    || !settled.test(ChunkPos.asLong(x >> 4, z >> 4))
-                    || !ready(level, settled, x - 1, z)
-                    || !ready(level, settled, x + 1, z)
-                    || !ready(level, settled, x, z - 1)
-                    || !ready(level, settled, x, z + 1)) {
-                continue;
-            }
-            BlockState here = chunk.getBlockState(pos);
-            if (here.is(Geometries.PRESSURE_FRAGILE) && level.destroyBlock(pos, true)) {
+            if (ChunkEdges.canUpdate(level, settled, pos)
+                    && level.getBlockState(pos).is(Geometries.PRESSURE_FRAGILE)
+                    && level.destroyBlock(pos, true)) {
                 broken++;
             }
         }
         return broken;
-    }
-
-    private static boolean ready(ServerLevel level, LongPredicate settled, int x, int z) {
-        return settled.test(ChunkPos.asLong(x >> 4, z >> 4))
-                && level.getChunkSource().getChunkNow(x >> 4, z >> 4) != null;
     }
 }

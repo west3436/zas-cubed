@@ -25,6 +25,7 @@ import io.github.west3436.zas.atmos.pipe.PipeBlockEntity;
 import io.github.west3436.zas.atmos.pipe.PipeNodeEntity;
 import io.github.west3436.zas.atmos.pipe.PipeVolumes;
 import io.github.west3436.zas.atmos.power.PoweredPart;
+import io.github.west3436.zas.atmos.power.StepPayment;
 import io.github.west3436.zas.atmos.registry.AtmosBlockEntities;
 import io.github.west3436.zas.atmos.registry.AtmosSounds;
 import java.util.Map;
@@ -87,6 +88,7 @@ public class VentBlockEntity extends PipeNodeEntity
     private final ThermoCoil coil = ThermoCoil.heater(HEATER, this::now);
     private final DevicePower power =
             new DevicePower(PowerChannel.ENVIRONMENT, PowerPriority.HIGH, this::currentDraw, this::now);
+    private final StepPayment payment = new StepPayment(power);
     private final RedstoneControl redstone = new RedstoneControl(this);
     private VentSettings settings = VentSettings.OFF;
     private long controlledUntil = Long.MIN_VALUE;
@@ -349,7 +351,7 @@ public class VentBlockEntity extends PipeNodeEntity
 
     /** Whether the vent is running: on, let run by its redstone setting (CONT-170), and powered. */
     public boolean running() {
-        return settings.mode() != VentMode.OFF && redstone.allows() && power.isPowered();
+        return settings.mode() != VentMode.OFF && redstone.allows() && payment.powered();
     }
 
     @Override
@@ -361,6 +363,7 @@ public class VentBlockEntity extends PipeNodeEntity
     protected void atmosTick(ServerLevel level) {
         cellWatch().step();
         redstone.read();
+        boolean paid = payment.spend();
         GasStore net = network().gas();
         VentMode shown = running() ? settings.mode() : VentMode.OFF;
         BlockState state = getBlockState();
@@ -385,6 +388,9 @@ public class VentBlockEntity extends PipeNodeEntity
         if (!cellWatch().trust(sample)) {
             status = VentStatus.WAITING;
             return;
+        }
+        if (!paid) {
+            return; // no one paid for this step: it moves nothing, and its status stays as it was
         }
         GasMixture zone = sample.mixture();
         double share = zoneShare();

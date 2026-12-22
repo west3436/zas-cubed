@@ -23,6 +23,7 @@ import io.github.west3436.zas.api.relocation.Relocations;
 import io.github.west3436.zas.config.ZasServerConfig;
 import io.github.west3436.zas.environment.Ambients;
 import io.github.west3436.zas.environment.DimensionAmbient;
+import io.github.west3436.zas.persistence.AtmosPersistence;
 import io.github.west3436.zas.persistence.DimensionData;
 import io.github.west3436.zas.simulation.DimensionAtmos;
 import java.util.ArrayList;
@@ -689,6 +690,86 @@ public final class RelocationTests {
             h.assertTrue(DimensionData.of(nether).arrivals().isEmpty(), "the arrival is still held");
             h.assertTrue(restarted.published().zone(after.id().value()) != null, "the zone isn't published");
             h.assertFalse(r.zoned(2, 2, 2), "the zone is back in the overworld too");
+        });
+        h.succeed();
+    }
+
+    /** Sends a room from the overworld to the Nether and stops with it on its way: gone, and not there yet. */
+    private static Move onItsWay(Rooms from, Rooms to) {
+        from.clear(0, 6);
+        to.clear(0, 6);
+        from.shell(0, 4);
+        fill(from, 2, 2, 2, 125);
+        Move m = move(
+                from.level,
+                box(from, 0, 0, 4, 4),
+                new Destination(to.level, from.abs(0, 0, 0), to.abs(0, 0, 0), Rotation.NONE));
+        from.tick();
+        from.h.assertFalse(m.done().isDone(), "the move finished before the zone arrived");
+        return m;
+    }
+
+    /**
+     * A move whose destination's level unloads with the zones on their way ends, cancelled, and the
+     * zones arrive when the level is back (DATA-020). Gas of a gas removed meanwhile is dropped with a
+     * warning naming it, as gas saved in a chunk is (CORE-016).
+     */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "data_restart")
+    public static void data_020_a_move_ends_when_its_destination_unloads(GameTestHelper h) {
+        ServerLevel nether = level(h, Level.NETHER);
+        Rooms r = rooms(h, h.getLevel(), 8, 100);
+        Rooms n = rooms(h, nether, 8, 100);
+        Rooms.withoutHeat(() -> {
+            Move m = onItsWay(r, n);
+            Rooms.service().unloadForTest(nether);
+            h.assertTrue(m.done().isCompletedExceptionally(), "the move still waits for the unloaded level");
+            h.assertFalse(Relocations.isMoving(nether, n.abs(2, 2, 2)), "the destination is still moving");
+
+            DimensionData data = DimensionData.of(nether);
+            data.arrivals().forEach((key, zone) -> {
+                zone.getCompound("moles").putDouble("zas_gametest:arriving_removed", 7);
+                data.putArrival(key, zone);
+            });
+            DimensionAtmos restarted = Rooms.service().startForTest(nether, Map.of());
+            n.ticks(3);
+            h.assertTrue(n.zoned(2, 2, 2), "the zone didn't arrive when the level was back");
+            h.assertFalse(
+                    restarted.isSettling(new ChunkPos(n.abs(2, 2, 2)).toLong()), "its chunk still reads as settling");
+            h.assertTrue(
+                    AtmosPersistence.droppedGasWarnings().stream()
+                            .anyMatch(w -> w.contains("Dropped 7 mol of zas_gametest:arriving_removed")
+                                    && w.contains(MOVER.toString())),
+                    "no warning names the gas dropped on arrival: " + AtmosPersistence.droppedGasWarnings());
+        });
+        h.succeed();
+    }
+
+    /**
+     * A move whose destination is excluded from simulation with the zones on their way finishes with none
+     * of them, as the zones there are dropped (ENV-007), and its chunks no longer read as settling.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "data_restart")
+    public static void data_020_a_move_finishes_when_its_destination_is_excluded(GameTestHelper h) {
+        ServerLevel nether = level(h, Level.NETHER);
+        Rooms r = rooms(h, h.getLevel(), 9, 100);
+        Rooms n = rooms(h, nether, 9, 100);
+        List<? extends String> before = ZasServerConfig.EXCLUDED_DIMENSIONS.get();
+        Rooms.withoutHeat(() -> {
+            Move m = onItsWay(r, n);
+            ZasServerConfig.EXCLUDED_DIMENSIONS.set(List.of("minecraft:the_nether"));
+            try {
+                n.tick();
+                h.assertTrue(m.done().isDone(), "the move still waits for the excluded level");
+                h.assertValueEqual(m.done().join().outcome(), RelocationOutcome.MOVED, "the move");
+                h.assertTrue(m.done().join().zones().isEmpty(), "a zone arrived in an excluded level");
+                h.assertTrue(DimensionData.of(nether).arrivals().isEmpty(), "the arrival is still held");
+                h.assertFalse(
+                        n.dimension().isSettling(new ChunkPos(n.abs(2, 2, 2)).toLong()),
+                        "its chunk still reads as settling");
+            } finally {
+                ZasServerConfig.EXCLUDED_DIMENSIONS.set(before);
+                n.tick();
+            }
         });
         h.succeed();
     }

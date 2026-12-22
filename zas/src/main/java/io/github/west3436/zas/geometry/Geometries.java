@@ -98,6 +98,20 @@ public final class Geometries {
         return f.isDone() && !f.isCompletedExceptionally() ? f.join() : null;
     }
 
+    /** Whether a data load is rebuilding the table now; false once it is ready, or if the build failed. Any thread. */
+    public static boolean rebuilding() {
+        CompletableFuture<GeometryTable> f = current;
+        return f != null && !f.isDone();
+    }
+
+    /** Waits for a rebuild in progress, however it ends; at once if there is none. */
+    public static void awaitRebuild() {
+        CompletableFuture<GeometryTable> f = current;
+        if (f != null) {
+            f.handle((table, failure) -> null).join();
+        }
+    }
+
     /** The geometry id of {@code state} in the current table. */
     public static int geometryId(BlockState state) {
         return table().geometryId(state);
@@ -151,6 +165,16 @@ public final class Geometries {
     public static void overrideForTest(List<GeometryOverride> extra) {
         testOverrides = List.copyOf(extra);
         rebuildForTest();
+    }
+
+    /**
+     * As {@link #overrideForTest(List)}, with the new table held back until {@code ready} completes, as
+     * a {@code /reload} that takes its time would. Server thread.
+     */
+    public static void overrideForTest(List<GeometryOverride> extra, CompletableFuture<?> ready) {
+        overrideForTest(extra);
+        GeometryTable built = current.join();
+        current = ready.thenApply(ignored -> built);
     }
 
     private static List<GeometryOverride> allOverrides() {
