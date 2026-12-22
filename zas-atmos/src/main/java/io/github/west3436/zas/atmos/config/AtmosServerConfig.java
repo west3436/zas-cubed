@@ -246,7 +246,8 @@ public final class AtmosServerConfig {
                         "Airlock controller, its own draw, from its controller; its vents' draws add to it (CONT-141)")
                 .defineInRange("airlock_controller", 1, 0, 100_000);
         CONTROLLER_BUFFER = builder.comment(
-                        "The area air controller's buffer, in FE (CONT-062). It fills from FE blocks next to it.")
+                        "The area air controller's buffer, in FE (CONT-062). It fills from FE blocks next to it.",
+                        "It holds more while its parts and its thermostat need more than this in a second.")
                 .defineInRange("area_air_controller_buffer", 10_000, 1_000, 1_000_000);
         CENTRAL_DRAW = builder.comment("Central atmospherics controller, its own base draw (CONT-115)")
                 .defineInRange("central_controller", 5, 0, 100_000);

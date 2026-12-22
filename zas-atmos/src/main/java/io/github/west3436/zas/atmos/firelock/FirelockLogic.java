@@ -124,8 +124,8 @@ public final class FirelockLogic {
      */
     private boolean alarmed(ServerLevel level, BlockPos at, AtmosphereSample front, AtmosphereSample back) {
         alarmedBy.removeIf(p -> !silent(level, p));
-        for (AtmosDevice d : AtmosDevice.loaded(level)) {
-            if (d instanceof AreaAirControllerBlockEntity c && c.alarming() && c.covers(at, front, back)) {
+        for (AreaAirControllerBlockEntity c : AtmosDevice.loaded(level, AreaAirControllerBlockEntity.class)) {
+            if (c.alarming() && c.covers(at, front, back)) {
                 alarmedBy.add(c.getBlockPos());
             }
         }
@@ -163,12 +163,12 @@ public final class FirelockLogic {
      * @param controller the controller now at danger 2
      */
     public static void alarmRaised(ServerLevel level, AreaAirControllerBlockEntity controller) {
-        for (AtmosDevice d : AtmosDevice.loaded(level)) {
-            if (d instanceof Holder h
+        for (Holder h : AtmosDevice.loaded(level, Holder.class)) {
+            if (h instanceof AtmosDevice d
                     && h.hasFirelock()
                     && !h.firelock().alarm
                     && !d.isRemoved()
-                    && level.isLoaded(d.getBlockPos())) {
+                    && LoadedBlocks.chunk(level, d.getBlockPos()) != null) {
                 Door door = h.firelockDoor();
                 if (controller.covers(
                         door.linkPos(), Atmospheres.at(level, door.front()), Atmospheres.at(level, door.back()))) {

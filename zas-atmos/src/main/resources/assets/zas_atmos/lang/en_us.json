@@ -127,7 +127,7 @@
   "gui.zas_atmos.controller.part_on": "On",
   "gui.zas_atmos.controller.part_off": "No power",
   "gui.zas_atmos.controller.part_another": "By another",
-  "gui.zas_atmos.controller.part_another.tooltip": "Powered by another: a provider such as an APC or an airlock controller pays for this part. This controller still orders it, and powers it again when that one goes.",
+  "gui.zas_atmos.controller.part_another.tooltip": "Powered by an APC, an airlock controller or another area air controller. This one takes over when that goes.",
   "gui.zas_atmos.controller.label.central": "Central",
   "gui.zas_atmos.controller.back": "Back",
   "gui.zas_atmos.central.label.range": "Range",
