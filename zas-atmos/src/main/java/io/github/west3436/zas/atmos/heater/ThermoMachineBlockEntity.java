@@ -6,6 +6,7 @@ import io.github.west3436.zas.api.atmosphere.AtmosphereState;
 import io.github.west3436.zas.api.atmosphere.Atmospheres;
 import io.github.west3436.zas.api.gas.GasProperties;
 import io.github.west3436.zas.api.mutation.HeatResult;
+import io.github.west3436.zas.atmos.device.MenuData;
 import io.github.west3436.zas.atmos.portable.PortableDevice;
 import io.github.west3436.zas.atmos.portable.PortableMenu;
 import java.util.concurrent.CompletableFuture;
@@ -76,11 +77,6 @@ public abstract class ThermoMachineBlockEntity extends PortableDevice {
 
     /** Its status while it moves heat. */
     protected abstract ThermoStatus working();
-
-    /** A temperature in tenths of a kelvin, capped to fit menu data's shorts. */
-    private static int tenths(double kelvin) {
-        return (int) Math.max(0, Math.min(Short.MAX_VALUE, Math.round(kelvin * 10)));
-    }
 
     /** Its setpoint, K. */
     public double setpoint() {
@@ -189,10 +185,10 @@ public abstract class ThermoMachineBlockEntity extends PortableDevice {
     @Override
     protected int menuValue(int index) {
         return switch (index) {
-            case ThermoMachineMenu.DATA_SETPOINT -> tenths(setpoint);
-            case ThermoMachineMenu.DATA_ROOM -> Double.isNaN(room) ? ThermoMachineMenu.NO_ROOM : tenths(room);
+            case ThermoMachineMenu.DATA_SETPOINT -> MenuData.tenths(setpoint);
+            case ThermoMachineMenu.DATA_ROOM -> Double.isNaN(room) ? ThermoMachineMenu.NO_ROOM : MenuData.tenths(room);
             case ThermoMachineMenu.DATA_STATUS -> status.ordinal();
-            case ThermoMachineMenu.DATA_WATTS -> (int) Math.round(watts);
+            case ThermoMachineMenu.DATA_WATTS -> MenuData.whole(watts);
             default -> index < PortableMenu.DATA_COUNT ? super.menuValue(index) : 0;
         };
     }

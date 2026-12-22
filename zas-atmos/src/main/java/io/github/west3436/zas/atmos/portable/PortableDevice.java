@@ -154,10 +154,8 @@ public abstract class PortableDevice extends AtmosDevice implements MenuProvider
     protected int menuValue(int index) {
         return switch (index) {
             case PortableMenu.DATA_ON -> on ? 1 : 0;
-            case PortableMenu.DATA_ENERGY_LO -> energy() & 0xFFFF;
-            case PortableMenu.DATA_ENERGY_HI -> energy() >>> 16;
-            case PortableMenu.DATA_CAPACITY_LO -> capacity() & 0xFFFF;
-            case PortableMenu.DATA_CAPACITY_HI -> capacity() >>> 16;
+            case PortableMenu.DATA_ENERGY -> energy();
+            case PortableMenu.DATA_CAPACITY -> capacity();
             case PortableMenu.DATA_REDSTONE -> redstone.data();
             default -> 0;
         };

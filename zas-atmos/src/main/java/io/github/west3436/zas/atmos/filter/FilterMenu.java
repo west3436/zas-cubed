@@ -1,5 +1,6 @@
 package io.github.west3436.zas.atmos.filter;
 
+import io.github.west3436.zas.atmos.device.ListButtons;
 import io.github.west3436.zas.atmos.inline.SidePortMenu;
 import io.github.west3436.zas.atmos.registry.AtmosMenus;
 import io.netty.buffer.ByteBuf;
@@ -19,7 +20,7 @@ import net.minecraft.world.inventory.SimpleContainerData;
  * its own, so it can't select anything the list doesn't hold.
  */
 public final class FilterMenu extends SidePortMenu {
-    /** The first entry's button; the others follow it, in the order of {@link #options()}. */
+    /** The first entry's button; the others follow it ({@link #optionButton}), in the order of {@link #options()}. */
     public static final int OPTION = LAST_BUTTON + 1;
 
     /** The list, over the network. */
@@ -63,6 +64,11 @@ public final class FilterMenu extends SidePortMenu {
         return options;
     }
 
+    /** The button of an entry of {@link #options()}, by its place: they skip the redstone setting's. */
+    public static int optionButton(int index) {
+        return ListButtons.button(OPTION, index);
+    }
+
     /** Whether an entry of {@link #options()} is on, as synced. */
     public boolean selected(int index) {
         return chosen.get(index).get() != 0;
@@ -70,7 +76,7 @@ public final class FilterMenu extends SidePortMenu {
 
     @Override
     protected boolean deviceButton(int id) {
-        int index = id - OPTION;
+        int index = ListButtons.index(OPTION, id);
         if (index < 0 || index >= options.size()) {
             return false;
         }

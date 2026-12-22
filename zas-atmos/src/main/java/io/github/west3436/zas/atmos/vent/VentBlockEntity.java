@@ -17,6 +17,7 @@ import io.github.west3436.zas.atmos.config.AtmosServerConfig;
 import io.github.west3436.zas.atmos.controller.ThermostatControl;
 import io.github.west3436.zas.atmos.controller.VentControl;
 import io.github.west3436.zas.atmos.controller.VentOrder;
+import io.github.west3436.zas.atmos.device.MenuData;
 import io.github.west3436.zas.atmos.device.ZonePort;
 import io.github.west3436.zas.atmos.gas.GasStore;
 import io.github.west3436.zas.atmos.heater.ThermoCoil;
@@ -105,15 +106,13 @@ public class VentBlockEntity extends PipeNodeEntity
                 case VentMenu.DATA_INTERNAL -> (int) Math.round(settings.internal());
                 case VentMenu.DATA_POWERED -> power.isPowered() ? 1 : 0;
                 case VentMenu.DATA_CONTROLLED -> !controlled() ? 0 : controller == null ? 2 : 1;
-                case VentMenu.DATA_X_LOW -> low(controller == null ? 0 : controller.getX());
-                case VentMenu.DATA_X_HIGH -> high(controller == null ? 0 : controller.getX());
+                case VentMenu.DATA_X -> controller == null ? 0 : controller.getX();
                 case VentMenu.DATA_Y -> controller == null ? 0 : controller.getY();
-                case VentMenu.DATA_Z_LOW -> low(controller == null ? 0 : controller.getZ());
-                case VentMenu.DATA_Z_HIGH -> high(controller == null ? 0 : controller.getZ());
-                case VentMenu.DATA_NETWORK -> (int) Math.min(Short.MAX_VALUE, Math.round(networkPressure()));
+                case VentMenu.DATA_Z -> controller == null ? 0 : controller.getZ();
+                case VentMenu.DATA_NETWORK -> MenuData.whole(networkPressure());
                 case VentMenu.DATA_STATUS -> status.ordinal();
                 case VentMenu.DATA_REDSTONE -> redstone.data();
-                case VentMenu.DATA_HEAT -> (int) Math.min(Short.MAX_VALUE, Math.round(coil.watts()));
+                case VentMenu.DATA_HEAT -> MenuData.whole(coil.watts());
                 default -> 0;
             };
         }
@@ -129,16 +128,6 @@ public class VentBlockEntity extends PipeNodeEntity
 
     public VentBlockEntity(BlockPos pos, BlockState state) {
         super(AtmosBlockEntities.VENT.get(), pos, state, PipeVolumes.VENT);
-    }
-
-    /** The low 16 bits of a coordinate: menu data syncs as shorts. */
-    private static int low(int v) {
-        return (short) v;
-    }
-
-    /** The high 16 bits of a coordinate. */
-    private static int high(int v) {
-        return (short) (v >> 16);
     }
 
     /**

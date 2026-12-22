@@ -25,7 +25,7 @@ import net.minecraft.world.phys.BlockHitResult;
  * The creative gas miner (CONT-180, CONT-182): a full block that makes gas in the cell in front of its
  * face, which turns toward whoever places it, up, down or level, as a dispenser's does. It is for
  * creative play and map makers: it has no recipe, drops nothing, and can't be broken in survival.
- * Using it opens its window. Its redstone setting can hold it (CONT-170), and a comparator reads how
+ * Using it opens its window, which only players in creative and operators can change it from. Its redstone setting can hold it (CONT-170), and a comparator reads how
  * near its room is to its target (CONT-175).
  *
  * <p>{@link #ON} lights its lamp: on while it is switched on and redstone doesn't hold it. The lamp takes the colour of the gas it makes,

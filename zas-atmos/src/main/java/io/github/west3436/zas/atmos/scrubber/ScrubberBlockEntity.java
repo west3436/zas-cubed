@@ -17,6 +17,7 @@ import io.github.west3436.zas.atmos.config.AtmosServerConfig;
 import io.github.west3436.zas.atmos.controller.ScrubberControl;
 import io.github.west3436.zas.atmos.controller.ScrubberOrder;
 import io.github.west3436.zas.atmos.controller.ThermostatControl;
+import io.github.west3436.zas.atmos.device.MenuData;
 import io.github.west3436.zas.atmos.device.ZonePort;
 import io.github.west3436.zas.atmos.gas.GasStore;
 import io.github.west3436.zas.atmos.heater.ThermoCoil;
@@ -98,15 +99,13 @@ public class ScrubberBlockEntity extends PipeNodeEntity
                 case ScrubberMenu.DATA_SELECTION -> ScrubberMenu.mask(selection);
                 case ScrubberMenu.DATA_POWERED -> power.isPowered() ? 1 : 0;
                 case ScrubberMenu.DATA_CONTROLLED -> !controlled() ? 0 : controller == null ? 2 : 1;
-                case ScrubberMenu.DATA_X_LOW -> low(controller == null ? 0 : controller.getX());
-                case ScrubberMenu.DATA_X_HIGH -> high(controller == null ? 0 : controller.getX());
+                case ScrubberMenu.DATA_X -> controller == null ? 0 : controller.getX();
                 case ScrubberMenu.DATA_Y -> controller == null ? 0 : controller.getY();
-                case ScrubberMenu.DATA_Z_LOW -> low(controller == null ? 0 : controller.getZ());
-                case ScrubberMenu.DATA_Z_HIGH -> high(controller == null ? 0 : controller.getZ());
-                case ScrubberMenu.DATA_NETWORK -> (int) Math.min(Short.MAX_VALUE, Math.round(networkPressure()));
+                case ScrubberMenu.DATA_Z -> controller == null ? 0 : controller.getZ();
+                case ScrubberMenu.DATA_NETWORK -> MenuData.whole(networkPressure());
                 case ScrubberMenu.DATA_STATUS -> status.ordinal();
                 case ScrubberMenu.DATA_REDSTONE -> redstone.data();
-                case ScrubberMenu.DATA_COOLING -> (int) Math.min(Short.MAX_VALUE, Math.round(coil.watts()));
+                case ScrubberMenu.DATA_COOLING -> MenuData.whole(coil.watts());
                 default -> 0;
             };
         }
@@ -122,16 +121,6 @@ public class ScrubberBlockEntity extends PipeNodeEntity
 
     public ScrubberBlockEntity(BlockPos pos, BlockState state) {
         super(AtmosBlockEntities.SCRUBBER.get(), pos, state, PipeVolumes.PORT);
-    }
-
-    /** The low 16 bits of a coordinate: menu data syncs as shorts. */
-    private static int low(int v) {
-        return (short) v;
-    }
-
-    /** The high 16 bits of a coordinate. */
-    private static int high(int v) {
-        return (short) (v >> 16);
     }
 
     /**

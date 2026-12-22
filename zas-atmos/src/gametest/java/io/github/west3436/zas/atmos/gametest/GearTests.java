@@ -183,6 +183,27 @@ public final class GearTests {
     }
 
     /**
+     * A breath changes the gas in the tank a player holds. That isn't a new item: the hand doesn't
+     * lower and raise it again, and a block they are breaking doesn't start over. Another tank is.
+     */
+    @GameTest(template = "empty")
+    public static void a_breath_from_a_held_tank_does_not_bob_it(GameTestHelper h) {
+        ItemStack before = stack(AtmosItems.OXYGEN_TANK);
+        ItemStack after = before.copy();
+        support(h, after).internalSupply().orElseThrow().draw(1);
+        h.assertFalse(ItemStack.isSameItemSameComponents(before, after), "the breath changed nothing");
+        h.assertFalse(before.getItem().shouldCauseReequipAnimation(before, after, false), "a breath bobs the tank");
+        h.assertFalse(before.shouldCauseBlockBreakReset(after), "a breath starts the block over");
+        h.assertTrue(
+                before.getItem().shouldCauseReequipAnimation(before, after, true), "another slot's tank isn't raised");
+        ItemStack air = stack(AtmosItems.AIR_TANK);
+        h.assertTrue(
+                before.getItem().shouldCauseReequipAnimation(before, air, false), "another kind of tank isn't raised");
+        h.assertTrue(before.shouldCauseBlockBreakReset(air), "another kind of tank goes on with the block");
+        h.succeed();
+    }
+
+    /**
      * The distribution pressure defaults to 21.3 kPa for O2 tanks and 101.3 kPa for air tanks, and
      * the settings screen's buttons move it within 0–304 kPa; the server refuses an unknown button
      * or hand, or a hand without a tank (LIFE-044).

@@ -23,7 +23,7 @@ import org.jetbrains.annotations.Nullable;
  * at its last atmos tick. It has no buttons: the engine's controller picks the gases and the rate. As
  * the window opens the server sends where its controller is and the lists of gases a turbine burns, and
  * the data names the fuel and the oxidizer by their place in those lists, as the controller's window
- * does. Menu data syncs as shorts.
+ * does.
  */
 public class CompressorMenu extends AbstractContainerMenu {
     public static final int DATA_STATUS = 0;

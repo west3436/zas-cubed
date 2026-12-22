@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.west3436.zas.compat.viewer.ViewerEntries;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -72,6 +73,18 @@ class GasPartsTest {
         assertEquals(0xFF5DBBD6, GasParts.colour("zas:diborane"));
         assertEquals(0xFFD3AE5D, GasParts.colour("zas:sulfur_trioxide"));
         assertEquals(0xFFFFFFFF, GasParts.colour("zas:radon"));
+    }
+
+    /**
+     * The recipe viewers draw every gas in the windows' colour (COMPAT-060). The content mod can't read
+     * zas's own table (CONT-095), so each mod has one, and this holds them to each other.
+     */
+    @Test
+    void compat_060_the_viewers_and_the_windows_have_one_colour_for_each_gas() {
+        assertFalse(GasParts.COLOURS.isEmpty());
+        GasParts.COLOURS.forEach((gas, colour) ->
+                assertEquals(colour, 0xFF000000 | ViewerEntries.colour(gas), gas + " in the viewers and the windows"));
+        assertEquals(0xFF000000 | ViewerEntries.GREY, GasParts.OTHER, "a gas with no colour");
     }
 
     @Test

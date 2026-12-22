@@ -61,29 +61,27 @@ public class ScrubberMenu extends AbstractContainerMenu implements LabelledMenu 
     /**
      * The synced values: mode, selection (a bit per option), power, and control: 0 if no controller
      * controls the scrubber, 1 if one at the synced position does, 2 if one at an unknown position
-     * does. Menu data syncs as shorts, so x and z are sent in two halves.
+     * does.
      */
     public static final int DATA_MODE = 0;
 
     public static final int DATA_SELECTION = 1;
     public static final int DATA_POWERED = 2;
     public static final int DATA_CONTROLLED = 3;
-    public static final int DATA_X_LOW = 4;
-    public static final int DATA_X_HIGH = 5;
-    public static final int DATA_Y = 6;
-    public static final int DATA_Z_LOW = 7;
-    public static final int DATA_Z_HIGH = 8;
-    /** The network's pressure, kPa, rounded and capped at 32,767. */
-    public static final int DATA_NETWORK = 9;
+    public static final int DATA_X = 4;
+    public static final int DATA_Y = 5;
+    public static final int DATA_Z = 6;
+    /** The network's pressure, kPa, rounded. */
+    public static final int DATA_NETWORK = 7;
     /** The {@link ScrubberStatus}'s ordinal. */
-    public static final int DATA_STATUS = 10;
-    /** The heat its air conditioner took at its last step, W, rounded and capped at 32,767 (CONT-167). */
-    public static final int DATA_COOLING = 11;
+    public static final int DATA_STATUS = 8;
+    /** The heat its air conditioner took at its last step, W, rounded (CONT-167). */
+    public static final int DATA_COOLING = 9;
 
     /** Its {@linkplain RedstoneControl#data() redstone setting and signal} (CONT-170). */
-    public static final int DATA_REDSTONE = 12;
+    public static final int DATA_REDSTONE = 10;
 
-    public static final int DATA_COUNT = 13;
+    public static final int DATA_COUNT = 11;
 
     private final ContainerData data;
     private final ContainerLevelAccess access;
@@ -155,14 +153,7 @@ public class ScrubberMenu extends AbstractContainerMenu implements LabelledMenu 
         if (data.get(DATA_CONTROLLED) != 1) {
             return Optional.empty();
         }
-        return Optional.of(new BlockPos(
-                join(data.get(DATA_X_LOW), data.get(DATA_X_HIGH)),
-                (short) data.get(DATA_Y),
-                join(data.get(DATA_Z_LOW), data.get(DATA_Z_HIGH))));
-    }
-
-    private static int join(int low, int high) {
-        return (high << 16) | (low & 0xFFFF);
+        return Optional.of(new BlockPos(data.get(DATA_X), data.get(DATA_Y), data.get(DATA_Z)));
     }
 
     /**

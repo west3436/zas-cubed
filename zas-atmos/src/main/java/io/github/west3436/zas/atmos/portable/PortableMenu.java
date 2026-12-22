@@ -26,18 +26,17 @@ public abstract class PortableMenu extends AbstractContainerMenu {
     /** The synced values: on or off, ... */
     public static final int DATA_ON = 0;
 
-    /** The battery's FE and capacity, each in two 16-bit halves, since menu data syncs as shorts. */
-    public static final int DATA_ENERGY_LO = 1;
+    /** The battery's FE. */
+    public static final int DATA_ENERGY = 1;
 
-    public static final int DATA_ENERGY_HI = 2;
-    public static final int DATA_CAPACITY_LO = 3;
-    public static final int DATA_CAPACITY_HI = 4;
+    /** The battery's capacity, FE. */
+    public static final int DATA_CAPACITY = 2;
 
     /** Its {@linkplain RedstoneControl#data() redstone setting and signal} (CONT-170). */
-    public static final int DATA_REDSTONE = 5;
+    public static final int DATA_REDSTONE = 3;
 
     /** How many values every portable syncs. */
-    public static final int DATA_COUNT = 6;
+    public static final int DATA_COUNT = 4;
 
     private final int deviceSlots;
     private final ContainerData data;
@@ -94,12 +93,12 @@ public abstract class PortableMenu extends AbstractContainerMenu {
 
     /** The battery's FE. */
     public int energy() {
-        return (data.get(DATA_ENERGY_LO) & 0xFFFF) | (data.get(DATA_ENERGY_HI) & 0xFFFF) << 16;
+        return data.get(DATA_ENERGY);
     }
 
     /** The battery's capacity, FE; 0 with none. */
     public int capacity() {
-        return (data.get(DATA_CAPACITY_LO) & 0xFFFF) | (data.get(DATA_CAPACITY_HI) & 0xFFFF) << 16;
+        return data.get(DATA_CAPACITY);
     }
 
     /** Its redstone setting and signal, as synced. */

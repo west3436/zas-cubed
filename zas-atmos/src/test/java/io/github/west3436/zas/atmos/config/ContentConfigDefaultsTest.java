@@ -48,6 +48,12 @@ class ContentConfigDefaultsTest {
         assertEquals(2.0, defaults.get("controller.thermostat_band_k"), "thermostat band");
     }
 
+    /** Only operators and creative players change a gas miner unless a server lets everyone. */
+    @Test
+    void a_gas_miner_is_locked_to_other_players_by_default() {
+        assertEquals(false, defaults(AtmosServerConfig.SPEC).get("gas_miner.anyone_can_change"));
+    }
+
     /** The content switch is on unless a pack turns it off (CONT-155). */
     @Test
     void cont_155_the_content_is_on_by_default() {

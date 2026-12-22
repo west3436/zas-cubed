@@ -21,6 +21,7 @@ import io.github.west3436.zas.atmos.ZasAtmosMod;
 import io.github.west3436.zas.atmos.config.AtmosServerConfig;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
 import io.github.west3436.zas.atmos.device.CellWatch;
+import io.github.west3436.zas.atmos.device.MenuData;
 import io.github.west3436.zas.atmos.device.ZonePort;
 import io.github.west3436.zas.atmos.gas.GasStore;
 import io.github.west3436.zas.atmos.pipe.PipeBlockEntity;
@@ -424,13 +425,12 @@ public class TurbineBlockEntity extends AtmosDevice implements MenuProvider {
         return switch (index) {
             case TurbineMenu.DATA_STATUS -> status.ordinal();
             case TurbineMenu.DATA_LINKED -> controller() == null ? 0 : 1;
-            case TurbineMenu.DATA_RPM -> TurbineMenu.shortOf(Math.round(rpm()));
-            case TurbineMenu.DATA_TOP_RPM ->
-                TurbineMenu.shortOf(Math.round(AtmosServerConfig.get(AtmosServerConfig.TURBINE_MAX_RPM)));
-            case TurbineMenu.DATA_FLOW -> TurbineMenu.shortOf(Math.round(lastFlow * 100));
-            case TurbineMenu.DATA_CHAMBER_PRESSURE -> TurbineMenu.shortOf(Math.round(chamberPressure));
-            case TurbineMenu.DATA_EXHAUST_PRESSURE -> TurbineMenu.shortOf(Math.round(exhaustPressure));
-            case TurbineMenu.DATA_POWER -> TurbineMenu.shortOf(Math.round(powerPerTick));
+            case TurbineMenu.DATA_RPM -> MenuData.whole(rpm());
+            case TurbineMenu.DATA_TOP_RPM -> MenuData.whole(AtmosServerConfig.get(AtmosServerConfig.TURBINE_MAX_RPM));
+            case TurbineMenu.DATA_FLOW -> MenuData.hundredths(lastFlow);
+            case TurbineMenu.DATA_CHAMBER_PRESSURE -> MenuData.whole(chamberPressure);
+            case TurbineMenu.DATA_EXHAUST_PRESSURE -> MenuData.whole(exhaustPressure);
+            case TurbineMenu.DATA_POWER -> MenuData.whole(powerPerTick);
             default -> 0;
         };
     }

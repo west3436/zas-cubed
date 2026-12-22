@@ -7,6 +7,7 @@ import io.github.west3436.zas.api.gas.GasMixture;
 import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.mutation.SourceId;
 import io.github.west3436.zas.atmos.ZasAtmosMod;
+import io.github.west3436.zas.atmos.device.MenuData;
 import io.github.west3436.zas.atmos.device.ZonePort;
 import io.github.west3436.zas.atmos.failure.CanisterFailure;
 import io.github.west3436.zas.atmos.failure.ContainerFailure;
@@ -70,8 +71,8 @@ public class CanisterBlockEntity extends PipeNodeEntity implements MenuProvider 
             return switch (index) {
                 case CanisterMenu.DATA_RELEASE -> (int) Math.round(releasePressure);
                 case CanisterMenu.DATA_OPEN -> valveOpen() ? 1 : 0;
-                case CanisterMenu.DATA_PRESSURE -> clampShort(pressure());
-                case CanisterMenu.DATA_MOLES -> clampShort(gasNow().totalMoles());
+                case CanisterMenu.DATA_PRESSURE -> MenuData.whole(pressure());
+                case CanisterMenu.DATA_MOLES -> MenuData.whole(gasNow().totalMoles());
                 case CanisterMenu.DATA_PORT -> onPort() ? 1 : 0;
                 default -> 0;
             };
@@ -90,10 +91,6 @@ public class CanisterBlockEntity extends PipeNodeEntity implements MenuProvider 
 
     public CanisterBlockEntity(BlockPos pos, BlockState state) {
         super(AtmosBlockEntities.CANISTER.get(), pos, state, PipeVolumes.CANISTER);
-    }
-
-    private static int clampShort(double v) {
-        return (int) Math.max(0, Math.min(Short.MAX_VALUE, Math.round(v)));
     }
 
     /** The canister's own share of the gas, as its GUI shows it: of its network if it is in one. */
