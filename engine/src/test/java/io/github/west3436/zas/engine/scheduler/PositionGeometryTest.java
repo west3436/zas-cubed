@@ -74,6 +74,28 @@ class PositionGeometryTest {
         assertEquals(54_000 + 500, sim.zoneAt(1, 65, 1).volume(), 1e-9);
     }
 
+    /** A block declared to hold no gas is a wall to its room, though it lists no gas-tight face (GEO-005). */
+    @Test
+    void geo_005_a_block_of_no_volume_leaves_its_room_a_room() {
+        Sim sim = rooms();
+        Geometry none = Geometry.declared(EnumSet.noneOf(Face.class), 0, Geometry.FLAG_POSITIONAL);
+        sim.world.override(1, 64, 1, none);
+        long added = sim.add(1, 65, 1, 0, 200);
+        sim.step();
+        assertEquals(OpOutcome.Outcome.ZONE, sim.outcomes.get(added).outcome());
+        assertEquals(26, sim.zoneAt(1, 65, 1).cellCount(), "every block but that one");
+        assertEquals(26_000, sim.zoneAt(1, 65, 1).volume());
+        assertNull(sim.zoneAt(1, 64, 1));
+
+        // In the wall between the rooms it opens nothing, and put in a zone it takes only its own block.
+        sim.world.override(3, 65, 1, none);
+        sim.world.override(2, 64, 2, none);
+        sim.step();
+        assertEquals(25, sim.zoneAt(1, 65, 1).cellCount());
+        assertEquals(0, sim.zoneAt(1, 65, 1).ambientEdges(), "nothing opened");
+        assertNull(sim.zoneAt(5, 65, 1));
+    }
+
     /** A position's own zone-boundary faces keep the zones apart while gas crosses (GEO-007). */
     @Test
     void api_023_own_geometry_can_keep_zones_apart() {
