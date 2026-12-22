@@ -249,9 +249,10 @@ public final class Relocator {
         if (zone < 0) {
             // The destination stopped first: its data keeps the zone, which arrives when it starts.
             if (moves.get(m.ticket) == m) {
+                m.target.arrived(m.targetChunks);
                 end(m, RelocationOutcome.ENDED);
-                m.completed.completeExceptionally(
-                        new CancellationException("server stopping; the zones arrive after the restart"));
+                m.completed.completeExceptionally(new CancellationException(
+                        "the destination's atmosphere stopped; the zones arrive when it starts again"));
             }
             return;
         }

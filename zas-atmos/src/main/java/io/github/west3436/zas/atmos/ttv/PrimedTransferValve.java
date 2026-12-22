@@ -278,6 +278,10 @@ public class PrimedTransferValve extends Entity {
 
     @Override
     public void tick() {
+        checkBelowWorld();
+        if (isRemoved()) {
+            return; // it fell out of the world
+        }
         handlePortal();
         applyGravity();
         move(MoverType.SELF, getDeltaMovement());

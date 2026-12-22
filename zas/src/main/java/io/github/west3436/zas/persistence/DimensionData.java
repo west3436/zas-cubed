@@ -22,7 +22,9 @@ import org.slf4j.Logger;
  * saved with the level as {@value #NAME}:
  *
  * <ul>
- *   <li>the zone-id counter, so ids saved in chunks are never issued again (CORE-026);
+ *   <li>the zone-id counter, so ids saved in chunks are never issued again (CORE-026). While the
+ *       dimension runs, the file holds a number well past it ({@link #reserveZoneIds}), since chunks
+ *       are saved more often than this file and a crash leaves whichever was written last;
  *   <li>queued additions whose target chunk wasn't loaded at shutdown (DATA-011), as a level-wide
  *       {@link io.github.west3436.zas.engine.persist.ChunkRecordCodec record};
  *   <li>the owners whose pins were taken off (API-017) and who haven't pinned since: a zone stored
@@ -58,7 +60,13 @@ public final class DimensionData extends SavedData {
     private static final int VERSION = STEPS.size() + 1;
     private static final Factory<DimensionData> FACTORY = new Factory<>(DimensionData::new, DimensionData::load);
 
+    /** How far past the ids issued the file's counter is set, while the dimension runs. */
+    private static final long RESERVED_ZONE_IDS = 1_000_000;
+
     private long nextZoneId = 1;
+    /** What the file says the next zone id is while the dimension runs, at least {@link #nextZoneId}; else 0. */
+    private long reservedTo;
+
     private byte[] queued;
     private final TreeSet<String> released = new TreeSet<>();
     private final Set<String> releasedView = Collections.unmodifiableSet(released);
@@ -144,7 +152,7 @@ public final class DimensionData extends SavedData {
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putInt("version", VERSION);
-        tag.putLong("next_zone_id", nextZoneId);
+        tag.putLong("next_zone_id", Math.max(nextZoneId, reservedTo));
         if (queued != null) {
             tag.putByteArray("queued", queued);
         }
@@ -180,6 +188,36 @@ public final class DimensionData extends SavedData {
     public void raiseNextZoneId(long next) {
         if (next > nextZoneId) {
             nextZoneId = next;
+            if (reservedTo == 0) {
+                setDirty();
+            } else {
+                reserveZoneIds();
+            }
+        }
+    }
+
+    /**
+     * Sets the file's counter well past the ids issued, as the dimension starts. Chunks save the ids
+     * they hold as they go, but this file is saved only now and then: after a crash the counter it
+     * holds must still be past every id a chunk has saved, or a new zone would get an old zone's id
+     * and take in its gas when its chunk loads (CORE-026). So the caller writes the file at once. As
+     * ids are issued the reserve moves on by itself, long before it runs out.
+     *
+     * @return whether the file must be written before a chunk saves an id
+     */
+    public boolean reserveZoneIds() {
+        if (reservedTo >= nextZoneId + RESERVED_ZONE_IDS / 2) {
+            return false;
+        }
+        reservedTo = nextZoneId + RESERVED_ZONE_IDS;
+        setDirty();
+        return true;
+    }
+
+    /** Ends the reserve as the dimension stops, so its next start goes on from the last id issued. */
+    public void releaseZoneIds() {
+        if (reservedTo != 0) {
+            reservedTo = 0;
             setDirty();
         }
     }

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +48,51 @@ class DimensionDataTest {
         CompoundTag written = d.save(new CompoundTag(), null);
         assertEquals(1, written.getInt("version"));
         holdsEverything(DimensionData.load(written, null));
+    }
+
+    /**
+     * A file written while the dimension runs is ahead of the ids issued after it, so a start from it
+     * after a crash reissues none of them, however many crashes there are; one written at a stop goes on
+     * from the last id (CORE-026).
+     */
+    @Test
+    void core_026_the_saved_zone_counter_is_ahead_until_a_stop() {
+        DimensionData d = DimensionData.load(full(1), null);
+        assertTrue(d.reserveZoneIds(), "the file needn't be written at the start");
+        CompoundTag atStart = d.save(new CompoundTag(), null);
+        d.raiseNextZoneId(60);
+        assertEquals(60, d.nextZoneId());
+        assertFalse(d.reserveZoneIds(), "the file must be written again after a few ids");
+
+        DimensionData crashed = DimensionData.load(atStart, null);
+        long first = crashed.nextZoneId();
+        assertTrue(first >= 60, "the start after a crash gives out " + first + " again");
+        assertTrue(crashed.reserveZoneIds());
+        CompoundTag atSecondStart = crashed.save(new CompoundTag(), null);
+        crashed.raiseNextZoneId(first + 60);
+        long second = DimensionData.load(atSecondStart, null).nextZoneId();
+        assertTrue(second >= first + 60, "the start after a second crash gives out " + second + " again");
+
+        d.releaseZoneIds();
+        assertEquals(
+                60, DimensionData.load(d.save(new CompoundTag(), null), null).nextZoneId());
+    }
+
+    /** The reserve moves on with the ids, and is saved again long before it runs out. */
+    @Test
+    void core_026_the_reserve_never_runs_out() {
+        DimensionData d = DimensionData.load(full(1), null);
+        d.reserveZoneIds();
+        long saved = d.save(new CompoundTag(), null).getLong("next_zone_id");
+        d.setDirty(false);
+        for (long next = 42; next < 3_000_000; next += 100_000) {
+            d.raiseNextZoneId(next);
+            if (d.isDirty()) {
+                saved = d.save(new CompoundTag(), null).getLong("next_zone_id");
+                d.setDirty(false);
+            }
+            assertTrue(saved >= next + 400_000, "only " + (saved - next) + " ids are left at " + next);
+        }
     }
 
     /** Version 1's saves from before these optional fields were added read with none of them. */
