@@ -282,6 +282,137 @@ class RelocationTest {
         assertTrue(sim.snapshot().zone(inside.id()).paused());
     }
 
+    /** The blocks of a hollow box, corners inside. */
+    private static void shell(List<Long> out, int x0, int y0, int z0, int x1, int y1, int z1) {
+        for (int x = x0; x <= x1; x++) {
+            for (int y = y0; y <= y1; y++) {
+                for (int z = z0; z <= z1; z++) {
+                    if (x == x0 || x == x1 || y == y0 || y == y1 || z == z0 || z == z1) {
+                        out.add(SectionKeys.block(x, y, z));
+                    }
+                }
+            }
+        }
+    }
+
+    private static Relocation.Blocks blocks(List<Long> positions) {
+        return new Relocation.Blocks(
+                positions.stream().mapToLong(Long::longValue).toArray());
+    }
+
+    /**
+     * A ship at (-1..3, 63..67, -1..3) with a boom along z = 4 to x = 24, so the box around it holds a
+     * room that isn't its own, at (13..17, 63..67, -1..3) across the border of chunk 1.
+     */
+    private static Sim shipBesideAnotherRoom(List<Long> ship) {
+        Sim sim = sim(Ambient.STANDARD_AIR);
+        sim.world.room(0, 64, 0, 2, 66, 2);
+        sim.world.room(14, 64, 0, 16, 66, 2);
+        sim.world.box(3, 63, 4, 24, 63, 4, TestWorld.SOLID);
+        shell(ship, -1, 63, -1, 3, 67, 3);
+        for (int x = 3; x <= 24; x++) {
+            ship.add(SectionKeys.block(x, 63, 4));
+        }
+        sim.add(1, 65, 1, 0, 10);
+        sim.add(15, 65, 1, 0, 10);
+        sim.step();
+        return sim;
+    }
+
+    private static final Relocation.Box SHIP_BOX = new Relocation.Box(-1, 63, -1, 24, 67, 4);
+
+    /**
+     * A mover that names its blocks takes the rooms they close in and no other in the box around them,
+     * though it doesn't name the air inside (GEO-046).
+     */
+    @Test
+    void geo_046_only_the_rooms_the_moved_blocks_close_in_go() {
+        List<Long> ship = new ArrayList<>();
+        Sim sim = shipBesideAnotherRoom(ship);
+        ZoneView cabin = sim.zoneAt(1, 65, 1);
+        ZoneView other = sim.zoneAt(15, 65, 1);
+        long begin = sim.pipeline.beginRelocation(1, SHIP_BOX, blocks(ship), 1000);
+        sim.step();
+        Relocation.Outcome o = outcome(sim, begin);
+        assertEquals(Relocation.Status.BEGUN, o.status());
+        assertArrayEquals(new long[] {cabin.id()}, o.zones());
+        assertArrayEquals(new long[] {other.id()}, o.straddling());
+        assertFalse(sim.snapshot().zone(other.id()).paused(), "the room beside the ship carries on");
+    }
+
+    /** Another room in the box doesn't stop a move, whether paused or on another ticket (GEO-046). */
+    @Test
+    void geo_046_a_paused_or_busy_room_beside_the_moved_blocks_doesnt_stop_them() {
+        List<Long> ship = new ArrayList<>();
+        Sim busy = shipBesideAnotherRoom(ship);
+        busy.pipeline.beginRelocation(1, new Relocation.Box(13, 63, -1, 17, 67, 3), 1000);
+        busy.step();
+        long begin = busy.pipeline.beginRelocation(2, SHIP_BOX, blocks(ship), 1000);
+        busy.step();
+        assertEquals(Relocation.Status.BEGUN, outcome(busy, begin).status());
+
+        ship.clear();
+        Sim paused = shipBesideAnotherRoom(ship);
+        long other = paused.zoneAt(15, 65, 1).id();
+        paused.unload(SectionKeys.chunk(1, 0));
+        paused.step();
+        assertTrue(paused.snapshot().zone(other).paused(), "the room across the border isn't paused");
+        begin = paused.pipeline.beginRelocation(2, SHIP_BOX, blocks(ship), 1000);
+        paused.step();
+        assertEquals(Relocation.Status.BEGUN, outcome(paused, begin).status());
+        long whole = paused.pipeline.beginRelocation(3, new Relocation.Box(13, 63, -1, 17, 67, 3), 1000);
+        paused.step();
+        assertEquals(Relocation.Status.PAUSED, outcome(paused, whole).status(), "a move of that room itself");
+    }
+
+    /**
+     * A hull's own air goes with it round whatever stands in it, but a room in there whose walls all
+     * stay doesn't; and a room with a gap in the moved blocks isn't theirs (GEO-046).
+     */
+    @Test
+    void geo_046_a_room_the_hull_only_surrounds_stays() {
+        Sim sim = sim(Ambient.STANDARD_AIR);
+        sim.world.room(0, 64, 0, 12, 72, 12);
+        sim.world.box(4, 66, 4, 8, 70, 8, TestWorld.SOLID);
+        sim.world.box(5, 67, 5, 7, 69, 7, TestWorld.AIR);
+        sim.add(1, 65, 1, 0, 10);
+        sim.add(6, 68, 6, 0, 10);
+        sim.step();
+        long hull = sim.zoneAt(1, 65, 1).id();
+        long house = sim.zoneAt(6, 68, 6).id();
+        assertNotEquals(hull, house);
+        List<Long> moved = new ArrayList<>();
+        shell(moved, -1, 63, -1, 13, 73, 13);
+        Relocation.Box box = new Relocation.Box(-1, 63, -1, 13, 73, 13);
+        long begin = sim.pipeline.beginRelocation(1, box, blocks(moved), 10_000);
+        sim.step();
+        assertArrayEquals(new long[] {hull}, outcome(sim, begin).zones());
+        assertArrayEquals(new long[] {house}, outcome(sim, begin).straddling());
+
+        sim.pipeline.cancelRelocation(1);
+        moved.remove(SectionKeys.block(13, 68, 6));
+        begin = sim.pipeline.beginRelocation(2, box, blocks(moved), 10_000);
+        sim.step();
+        assertArrayEquals(new long[0], outcome(sim, begin).zones(), "a hull with a wall block that stays");
+    }
+
+    /** A mover that names the air too takes the room, with or without its walls (GEO-046). */
+    @Test
+    void geo_046_a_room_goes_if_all_its_blocks_are_named() {
+        Sim sim = pinnedRoom(Ambient.STANDARD_AIR);
+        List<Long> air = new ArrayList<>();
+        for (int x = 0; x <= 2; x++) {
+            for (int y = 64; y <= 66; y++) {
+                for (int z = 0; z <= 2; z++) {
+                    air.add(SectionKeys.block(x, y, z));
+                }
+            }
+        }
+        long begin = sim.pipeline.beginRelocation(1, ROOM_BOX, blocks(air), 1000);
+        sim.step();
+        assertEquals(1, outcome(sim, begin).zones().length);
+    }
+
     /**
      * An arrival inside a sealed hangar takes its cells from the hangar's zone, which keeps its gas,
      * as when blocks fill its cells; a pocket of it the hull closed off goes to the ambient

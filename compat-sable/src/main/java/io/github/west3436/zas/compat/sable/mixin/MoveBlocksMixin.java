@@ -3,6 +3,7 @@ package io.github.west3436.zas.compat.sable.mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
+import io.github.west3436.zas.compat.sable.SableHooks;
 import io.github.west3436.zas.compat.sable.SableMoves;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -21,7 +22,7 @@ import org.spongepowered.asm.mixin.Mixin;
  */
 @Mixin(value = SubLevelAssemblyHelper.class, remap = false)
 abstract class MoveBlocksMixin {
-    @WrapMethod(method = "moveBlocks")
+    @WrapMethod(method = SableHooks.MOVE_BLOCKS)
     private static void zas$carryTheAir(
             ServerLevel level,
             SubLevelAssemblyHelper.AssemblyTransform transform,

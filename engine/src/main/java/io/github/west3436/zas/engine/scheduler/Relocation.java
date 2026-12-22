@@ -11,7 +11,8 @@ import java.util.Objects;
  * Carrying whole zones along when another mod moves their blocks (API-065, GEO-046, GEO-047): the
  * operations a batch brings and what they produced. Plain data, immutable.
  *
- * <p>A move is a hand-over in three steps. {@link Begin} suspends every zone wholly inside a box:
+ * <p>A move is a hand-over in three steps. {@link Begin} suspends every zone wholly inside a box, or
+ * of those only the ones that belong to the blocks the mover names:
  * the zones pause (GEO-030), so they keep their gas, and block changes touching them are held
  * (GEO-037) while the mover clears and places blocks. {@link Complete} takes them out of the graph,
  * each as a {@link Departure} whose cells are already where they arrive. The server hands each
@@ -38,12 +39,16 @@ public final class Relocation {
      * Suspends the zones wholly inside a box under a ticket. It fails whole if any of them is paused
      * already, is another ticket's, or if together they have more than {@code maxCells} cells.
      *
+     * <p>A mover that takes only some of the box's blocks names them in {@code moving}. Then a zone
+     * inside the box goes only if those blocks close it in; any other stays, whatever state it is in.
+     *
      * @param seq the sequence number
      * @param ticket the ticket, unique within the server
      * @param box the box
+     * @param moving the blocks in the box that move, or null if all of them do
      * @param maxCells the most cells the zones may have between them
      */
-    public record Begin(long seq, long ticket, Box box, int maxCells) implements Op {
+    public record Begin(long seq, long ticket, Box box, Blocks moving, int maxCells) implements Op {
         public Begin {
             Objects.requireNonNull(box, "box");
             if (maxCells < 0) {
@@ -178,6 +183,22 @@ public final class Relocation {
             int cx = SectionKeys.chunkX(chunk);
             int cz = SectionKeys.chunkZ(chunk);
             return cx >= minX >> 4 && cx <= maxX >> 4 && cz >= minZ >> 4 && cz <= maxZ >> 4;
+        }
+    }
+
+    /** A set of block positions. Immutable. */
+    public static final class Blocks {
+        private final long[] sorted;
+
+        /** @param blocks the positions ({@link SectionKeys#block}), in any order, more than once or not */
+        public Blocks(long[] blocks) {
+            sorted = blocks.clone();
+            Arrays.sort(sorted);
+        }
+
+        /** Whether a block position is in the set. */
+        public boolean contains(long block) {
+            return Arrays.binarySearch(sorted, block) >= 0;
         }
     }
 
@@ -418,8 +439,8 @@ public final class Relocation {
      * @param zones {@link Begin}: the zones suspended, ascending; {@link Cancel}: those resuming;
      *     {@link Complete}: those that left, or with {@link Status#UNLOADED} those still suspended;
      *     {@link Arrive}: the zone here; otherwise empty
-     * @param straddling {@link Begin}: the zones with cells both inside and outside the box, which stay,
-     *     ascending; otherwise empty
+     * @param straddling {@link Begin}: the zones with cells in the box that stay, as they have cells
+     *     outside it too or belong to blocks that stay, ascending; otherwise empty
      * @param departed {@link Complete}: the zones that left, in id order
      * @param arrivedId {@link Arrive}: the zone's id here, or 0
      * @param component the exchange component the operation belongs to, or -1 (architecture §3.3): a

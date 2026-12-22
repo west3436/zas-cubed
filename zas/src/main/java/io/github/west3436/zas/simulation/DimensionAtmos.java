@@ -100,6 +100,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 /**
@@ -876,7 +877,12 @@ public final class DimensionAtmos {
      *
      * @throws IllegalStateException if the dimension's atmosphere has failed or stopped
      */
-    long beginRelocation(long ticket, BoundingBox box, int maxCells, Consumer<Relocation.Outcome> then) {
+    long beginRelocation(
+            long ticket,
+            BoundingBox box,
+            @Nullable Relocation.Blocks moving,
+            int maxCells,
+            Consumer<Relocation.Outcome> then) {
         if (stopping || isFaulted()) {
             throw refusal();
         }
@@ -888,6 +894,7 @@ public final class DimensionAtmos {
         long seq = pl.beginRelocation(
                 ticket,
                 new Relocation.Box(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()),
+                moving,
                 maxCells);
         relocationWaiters.put(seq, then);
         return seq;

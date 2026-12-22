@@ -5,6 +5,7 @@ import io.github.west3436.ss13.compat.Adapters.State;
 import io.github.west3436.ss13.compat.Adapters.Status;
 import io.github.west3436.zas.compat.ZasAdapters;
 import io.github.west3436.zas.compat.sable.SableCompat;
+import io.github.west3436.zas.compat.sable.SableHooks;
 import io.github.west3436.zas.compat.sable.SableVersions;
 import io.github.west3436.zas.compat.sable.mixin.SableMixinPlugin;
 import net.minecraft.gametest.framework.GameTest;
@@ -62,6 +63,7 @@ public final class SableGateTests {
         h.assertTrue(SableCompat.isActive(), "the adapter says it never started");
         h.assertTrue(SableMixinPlugin.loaded(), "Mixin never loaded the adapter's config");
         h.assertTrue(SableMixinPlugin.applies(), "the plugin keeps the hooks from applying");
+        h.assertTrue(SableHooks.allApplied(), "a hook into Sable didn't apply");
         h.succeed();
     }
 }

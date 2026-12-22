@@ -87,6 +87,22 @@ public final class Relocator {
      */
     public RelocationTicket begin(
             ServerLevel level, BoundingBox box, @Nullable Destination destination, SourceId mover) {
+        return begin(level, box, null, destination, mover);
+    }
+
+    /**
+     * Starts a move that takes only some of the box's blocks: a room inside the box goes only if the
+     * blocks that move close it in, and one that stays never stops the move, even paused or on another
+     * mover's ticket.
+     *
+     * @param moving the blocks that move, all in the box, or null for the whole box
+     */
+    public RelocationTicket begin(
+            ServerLevel level,
+            BoundingBox box,
+            @Nullable Relocation.Blocks moving,
+            @Nullable Destination destination,
+            SourceId mover) {
         DimensionAtmos d = service.dimensionFor(level);
         CompletableFuture<RelocationResult> begun = new CompletableFuture<>();
         RelocationTicket ticket = new RelocationTicket(level, box, destination, mover, nextTicket++, begun);
@@ -103,7 +119,7 @@ public final class Relocator {
         moves.put(ticket, m);
         long seq;
         try {
-            seq = d.beginRelocation(ticket.id(), box, ZasServerConfig.relocationMaxCells(), o -> begun(m, o));
+            seq = d.beginRelocation(ticket.id(), box, moving, ZasServerConfig.relocationMaxCells(), o -> begun(m, o));
         } catch (IllegalStateException e) {
             moves.remove(ticket);
             ended.put(ticket, RelocationOutcome.ENDED);
