@@ -506,7 +506,8 @@ public final class MovedDeviceTests {
         Area a = new Area(h, 5513);
         a.forceLoad(true);
         a.clear(-1, -1, 16, 6);
-        BlockPos far = a.abs(14 * 16 + 4, 1, 1); // too far for the rest's tickets to keep it in memory
+        // Fourteen chunks past the last one force-loaded, so no ticket keeps it in memory once its own goes.
+        BlockPos far = a.abs(15 * 16 + 4, 1, 1);
         int farX = far.getX() >> 4;
         int farZ = far.getZ() >> 4;
         a.level.setChunkForced(farX, farZ, true);
@@ -517,9 +518,9 @@ public final class MovedDeviceTests {
                 .setValue(AreaAirControllerBlock.FACING, Direction.SOUTH);
         a.set(4, 1, 0, Area.STONE);
         a.place(4, 1, 1, controller);
-        a.set(14 * 16 + 4, 1, 0, Area.STONE);
-        a.place(14 * 16 + 4, 1, 1, controller);
-        AtmosDevice there = a.entity(14 * 16 + 4, 1, 1);
+        a.set(15 * 16 + 4, 1, 0, Area.STONE);
+        a.place(15 * 16 + 4, 1, 1, controller);
+        AtmosDevice there = a.entity(15 * 16 + 4, 1, 1);
         placeDoor(a, 1, AtmosBlocks.FIRELOCK.get().defaultBlockState());
         h.assertTrue(listed(a, a.abs(4, 1, 1)) && listed(a, far), "a placed controller isn't listed");
         sameAsSchedule(h, a, "after placing");
