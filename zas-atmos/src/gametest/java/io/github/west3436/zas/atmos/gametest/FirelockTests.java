@@ -1,5 +1,6 @@
 package io.github.west3436.zas.atmos.gametest;
 
+import io.github.west3436.ss13.device.DeviceTicker;
 import io.github.west3436.ss13.device.DeviceTicks;
 import io.github.west3436.ss13.registry.FrameworkItems;
 import io.github.west3436.ss13.testkit.ListeningPlayer;
@@ -670,7 +671,7 @@ public final class FirelockTests {
                     h.assertFalse(open(s), "the alarm didn't close the firelock");
                     s.level.setChunkForced(farX, z, false);
                 })
-                .thenWaitUntil(() -> h.assertFalse(s.level.isLoaded(far), "the controller's chunk is loaded"))
+                .thenWaitUntil(() -> h.assertFalse(DeviceTicker.isScheduled(c), "the controller is loaded"))
                 .thenExecute(() -> {
                     s.cycles(2, f);
                     h.assertTrue(f.lockdown().isEmpty(), "locked down: " + f.lockdown());
