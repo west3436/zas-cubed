@@ -133,6 +133,36 @@ public final class PncHeatTests {
     }
 
     /**
+     * No heat block gives a room more than the server's ceiling, however hot it is: at 2,000 K the
+     * same five faces would pass more, and one second passes just the ceiling.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void compat_013_the_heat_is_held_to_the_ceiling(GameTestHelper h) {
+        Area area = new Area(h, 23);
+        try {
+            area.room();
+            IHeatExchangerLogic logic = ironBlock(area);
+            logic.setTemperature(2000);
+            area.form(2, 2, 2);
+            ZoneInfo before = area.zone(2, 2, 2);
+            double gas = GasProperties.heatCapacity(before.mixture().moles());
+            double block = IRON_CAPACITY * PncSettings.joulesPerHeatUnit();
+            double ceiling = PncSettings.maxWatts();
+            h.assertTrue(ceiling > 0, "the test expects a ceiling");
+            double free = expected(block, 2000, gas, before.mixture().temperature(), fiveFaces(logic), 1.0);
+            h.assertTrue(free > 1.2 * ceiling, "the test expects more heat than the ceiling, and works out " + free);
+
+            Flow flow = only(h, PncHeat.step(area.level, 1.0), before.id());
+            close(h, flow.joules(), ceiling, 1e-9, "the heat sent to the room in a second, J");
+            close(h, logic.getTemperature(), 2000 - ceiling / block, 1e-9, "the block's temperature at once, K");
+            land(area, flow);
+        } finally {
+            area.clear();
+        }
+        h.succeed();
+    }
+
+    /**
      * A cold Compressed Iron Block cools its room by exactly what it gains: at 200 K the step asks the
      * zone for one second's flow, the zone delivers it, and the block gains what was delivered.
      */

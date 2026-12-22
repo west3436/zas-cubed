@@ -101,7 +101,15 @@ public final class AdapterHooks {
                     northstar(
                             NORTHSTAR_TEMPERATURE,
                             "getTemperatureDirect(Lnet/minecraft/world/phys/Vec3;Z)F",
-                            NORTHSTAR_AVERAGE)));
+                            NORTHSTAR_AVERAGE)),
+            "pneumaticcraft",
+            List.of(new Hook(
+                    "pneumaticcraft",
+                    "me.desht.pneumaticcraft.common.capabilities.MachineAirHandler",
+                    "handleAirLeak(Lnet/minecraft/world/level/block/entity/BlockEntity;"
+                            + "Lnet/minecraft/core/Direction;)V",
+                    null,
+                    "air its machines and tubes leak disappears instead of entering the room")));
 
     private AdapterHooks() {}
 

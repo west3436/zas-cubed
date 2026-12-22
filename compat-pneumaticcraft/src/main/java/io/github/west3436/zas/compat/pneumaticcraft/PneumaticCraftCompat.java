@@ -28,7 +28,7 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
  */
 public final class PneumaticCraftCompat {
     /** PneumaticCraft's mod id. */
-    public static final String MOD_ID = "pneumaticcraft";
+    public static final String MOD_ID = PneumaticCraftVersions.MOD_ID;
 
     /**
      * The adapter's built-in data pack, a folder in the jar: Pneumatic Armor's protection
@@ -60,12 +60,10 @@ public final class PneumaticCraftCompat {
         // Its air as a tank for internals (COMPAT-011).
         modBus.addListener((RegisterCapabilitiesEvent event) -> ArmorAir.register(event));
 
-        // Leaks (COMPAT-012) and heat (COMPAT-013): the blocks with air or heat are learned as they
-        // load or are placed; leaks are counted each tick and sent, and heat exchanged, once an atmos
-        // tick.
+        // Leaks (COMPAT-012), counted by LeakMixin, and heat (COMPAT-013), whose blocks are learned as
+        // they load or are placed: sent and exchanged once an atmos tick.
         NeoForge.EVENT_BUS.addListener((ChunkEvent.Load event) -> PncBlocks.chunkLoaded(event));
         NeoForge.EVENT_BUS.addListener((BlockEvent.NeighborNotifyEvent event) -> PncBlocks.blockChanged(event));
-        NeoForge.EVENT_BUS.addListener((LevelTickEvent.Pre event) -> PncLeaks.beforeTick(event));
         NeoForge.EVENT_BUS.addListener((LevelTickEvent.Post event) -> PncLeaks.afterTick(event));
         NeoForge.EVENT_BUS.addListener((LevelTickEvent.Post event) -> PncHeat.levelTicked(event));
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {

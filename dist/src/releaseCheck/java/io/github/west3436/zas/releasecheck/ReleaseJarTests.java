@@ -423,6 +423,8 @@ public final class ReleaseJarTests {
         ClassLoader jar = ReleaseJarTests.class.getClassLoader();
         for (String file : new String[] {
             PNEUMATICCRAFT_ADAPTER.replace('.', '/') + "/PneumaticCraftCompat.class",
+            PNEUMATICCRAFT_ADAPTER.replace('.', '/') + "/mixin/LeakMixin.class",
+            "zas.pneumaticcraft.mixins.json",
             "datapacks/pneumaticcraft/pack.mcmeta",
             "datapacks/pneumaticcraft/data/pneumaticcraft/zas/protection/pneumatic_helmet.json"
         }) {

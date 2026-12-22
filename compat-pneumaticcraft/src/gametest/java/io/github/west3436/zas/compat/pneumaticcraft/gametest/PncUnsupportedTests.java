@@ -6,6 +6,7 @@ import io.github.west3436.zas.api.capability.IInternalSupply;
 import io.github.west3436.zas.compat.ZasAdapters;
 import io.github.west3436.zas.compat.pneumaticcraft.PncSettings;
 import io.github.west3436.zas.compat.pneumaticcraft.PneumaticCraftCompat;
+import io.github.west3436.zas.compat.pneumaticcraft.mixin.PneumaticCraftMixinPlugin;
 import io.github.west3436.zas.life.Protections;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
@@ -41,6 +42,8 @@ public final class PncUnsupportedTests {
         h.assertValueEqual(status.state(), State.UNSUPPORTED, "the adapter's state");
         h.assertFalse(ZasAdapters.ADAPTERS.isActive(PneumaticCraftCompat.MOD_ID), "zas says the adapter is on");
         h.assertFalse(PneumaticCraftCompat.isActive(), "the adapter says it started");
+        h.assertTrue(PneumaticCraftMixinPlugin.loaded(), "Mixin never loaded zas.pneumaticcraft.mixins.json");
+        h.assertFalse(PneumaticCraftMixinPlugin.applies(), "the plugin lets the hook apply");
 
         // Nothing the adapter adds is there.
         h.assertFalse(ModConfigs.getFileMap().containsKey(PncSettings.FILE), "its config file is registered");

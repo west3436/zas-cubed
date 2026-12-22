@@ -45,8 +45,9 @@ import org.jetbrains.annotations.Nullable;
  *   <li><b>How much.</b> {@link HeatExchange}: each face conducts the server's {@code [heat]
  *       face_conductance}, in series with the exchanger's own thermal resistance, and the heat that
  *       flows in an atmos tick is the exact course of the exchanger and the zone's gas toward one
- *       temperature, so it never passes it (HEAT-006). PneumaticCraft's heat is turned into joules
- *       by {@code [heat] joules_per_heat_unit}.
+ *       temperature, so it never passes it (HEAT-006). One exchanger passes at most {@code [heat]
+ *       max_watts}, all its zones together. PneumaticCraft's heat is turned into joules by {@code
+ *       [heat] joules_per_heat_unit}.
  *   <li><b>Once.</b> Faces are gathered by exchanger before anything moves, so a block whose sides
  *       all expose one exchanger is one body with many faces, and its heat capacity is counted
  *       once; a Vortex Tube's hot and cold ends are two. Flows within one atmos tick are worked out
@@ -189,6 +190,7 @@ public final class PncHeat {
             return List.of();
         }
         double joulesPerUnit = PncSettings.joulesPerHeatUnit();
+        double mostWatts = PncSettings.maxWatts();
         double nearVacuum = Atmospheres.nearVacuumDensity();
 
         // Gather: every exchanger with the faces it shares with each zone.
@@ -241,6 +243,14 @@ public final class PncHeat {
         // Move: each exchanger with each of its zones in turn, on running temperatures.
         List<Flow> flows = new ArrayList<>();
         for (Body body : order) {
+            // What each zone would be passed as the exchanger's turn starts, to share its ceiling out by.
+            Map<ZoneId, Double> wouldPass = new HashMap<>();
+            double inAll = 0;
+            for (Map.Entry<ZoneId, Double> shared : body.conductance.entrySet()) {
+                double watts = shared.getValue() * Math.abs(body.temperature - zones.get(shared.getKey()).temperature);
+                wouldPass.put(shared.getKey(), watts);
+                inAll += watts;
+            }
             double lost = 0;
             for (Map.Entry<ZoneId, Double> shared : body.conductance.entrySet()) {
                 Gas gas = zones.get(shared.getKey());
@@ -248,7 +258,13 @@ public final class PncHeat {
                     continue;
                 }
                 double joules = HeatExchange.exchange(
-                        body.capacity, body.temperature, gas.capacity, gas.temperature, shared.getValue(), gas.seconds);
+                        body.capacity,
+                        body.temperature,
+                        gas.capacity,
+                        gas.temperature,
+                        shared.getValue(),
+                        gas.seconds,
+                        HeatExchange.share(mostWatts, wouldPass.get(shared.getKey()), inAll));
                 if (joules == 0) {
                     continue;
                 }

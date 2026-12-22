@@ -34,6 +34,9 @@ public final class PncSettings {
     /** {@code [heat] face_conductance}: what one face of a heat block conducts to a zone's gas (COMPAT-013). */
     public static final ModConfigSpec.DoubleValue FACE_CONDUCTANCE;
 
+    /** {@code [heat] max_watts}: the most heat one heat block passes to and from its zones (COMPAT-013). */
+    public static final ModConfigSpec.DoubleValue MAX_WATTS;
+
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
 
@@ -74,6 +77,12 @@ public final class PncSettings {
                         HeatExchange.DEFAULT_FACE_CONDUCTANCE,
                         0.0,
                         HeatExchange.MAX_FACE_CONDUCTANCE);
+        MAX_WATTS = builder.comment(
+                        "The most heat one PneumaticCraft heat block passes to and from the zones it",
+                        "touches, in W, all its faces together. A block at 1,000 K passes about 35,000;",
+                        "one as hot as PneumaticCraft lets it get would pass about 100,000. 0 is no",
+                        "limit.")
+                .defineInRange("max_watts", HeatExchange.DEFAULT_MAX_WATTS, 0.0, HeatExchange.HIGHEST_MAX_WATTS);
         builder.pop();
 
         SPEC = builder.build();
@@ -120,5 +129,14 @@ public final class PncSettings {
      */
     public static double faceConductance() {
         return SPEC.isLoaded() ? FACE_CONDUCTANCE.get() : HeatExchange.DEFAULT_FACE_CONDUCTANCE;
+    }
+
+    /**
+     * The most heat one heat block passes to and from its zones (COMPAT-013).
+     *
+     * @return the ceiling in W, or 0 for none; the default while no server config is loaded
+     */
+    public static double maxWatts() {
+        return SPEC.isLoaded() ? MAX_WATTS.get() : HeatExchange.DEFAULT_MAX_WATTS;
     }
 }

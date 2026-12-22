@@ -20,6 +20,11 @@ package io.github.west3436.zas.compat.pneumaticcraft;
  * <p><b>The exchange</b> is the exact course of two bodies joined by a conductance over the time
  * given, not one explicit step, so it never passes their common temperature whatever the time,
  * capacities or conductance (HEAT-006), and what one side loses the other gains.
+ *
+ * <p><b>The ceiling.</b> One exchanger passes no more than so many watts to and from the zones it
+ * touches, taken together ({@link #DEFAULT_MAX_WATTS}, a server setting). While the conductance would
+ * carry more, the heat flows at the ceiling; once the two are close enough that it carries less, they
+ * close as before.
  */
 public final class HeatExchange {
     /**
@@ -45,6 +50,15 @@ public final class HeatExchange {
 
     /** The most a face can be set to conduct, in W/K. 0, the least, turns the exchange off. */
     public static final double MAX_FACE_CONDUCTANCE = 10_000.0;
+
+    /**
+     * The most watts one exchanger passes, unless set: the Mekanism adapter's ceiling for one body. A
+     * block at 1,000 K stays under it; the hottest, at 2,273 K, would pass about twice as much.
+     */
+    public static final double DEFAULT_MAX_WATTS = 50_000.0;
+
+    /** The most the ceiling can be set to, in W. 0, the least, is no ceiling. */
+    public static final double HIGHEST_MAX_WATTS = 1.0e12;
 
     /** Game ticks in a second. */
     private static final double TICKS_PER_SECOND = 20.0;
@@ -75,8 +89,10 @@ public final class HeatExchange {
     }
 
     /**
-     * The heat that flows from a block into a gas over a time: the exact course of two bodies joined
-     * by a conductance, so it never passes their common temperature.
+     * The heat that flows from a block into a gas over a time, at no more than so many watts:
+     * the exact course of two bodies joined by a conductance, so it never passes their common
+     * temperature. While the conductance would carry more than the ceiling, the difference closes at
+     * a steady rate; from where it carries no more, it decays.
      *
      * @param blockCapacity the block's heat capacity, in J/K, above 0
      * @param blockTemperature its temperature, in K
@@ -84,6 +100,8 @@ public final class HeatExchange {
      * @param gasTemperature its temperature, in K
      * @param conductance what joins them, in W/K, at least 0
      * @param seconds the time, at least 0
+     * @param mostWatts the most heat that flows in a second, either way, in W; {@link
+     *     Double#POSITIVE_INFINITY} for no ceiling
      * @return the joules that flow: above 0 from the block to the gas, below 0 the other way
      */
     public static double exchange(
@@ -92,11 +110,13 @@ public final class HeatExchange {
             double gasCapacity,
             double gasTemperature,
             double conductance,
-            double seconds) {
+            double seconds,
+            double mostWatts) {
         if (!(blockCapacity > 0)
                 || !(gasCapacity > 0)
                 || !(conductance > 0)
                 || !(seconds > 0)
+                || !(mostWatts > 0)
                 || !Double.isFinite(blockTemperature)
                 || !Double.isFinite(gasTemperature)) {
             return 0;
@@ -112,7 +132,33 @@ public final class HeatExchange {
                 : Double.isInfinite(gasCapacity)
                         ? blockCapacity
                         : blockCapacity * gasCapacity / (blockCapacity + gasCapacity);
-        double joules = difference * reduced * -Math.expm1(-conductance * seconds / reduced);
+        // The conductance carries just the ceiling at a difference of level. What is over it closes
+        // first, at the ceiling; the rest decays.
+        double level = mostWatts / conductance;
+        double size = Math.abs(difference);
+        double over = Math.max(0, size - level) * reduced;
+        double atCeiling = over / mostWatts;
+        double joules = atCeiling >= seconds
+                ? mostWatts * seconds
+                : over + Math.min(size, level) * reduced * -Math.expm1(-conductance * (seconds - atCeiling) / reduced);
+        joules = Math.copySign(joules, difference);
         return Double.isFinite(joules) ? joules : 0;
+    }
+
+    /**
+     * What of an exchanger's ceiling one of the zones it touches has: the ceiling shared out in
+     * proportion to what each zone would be passed with no ceiling, so that all of them together stay
+     * under it.
+     *
+     * @param most the exchanger's ceiling, in W; 0 or less for none
+     * @param wouldPass what this zone would be passed now, in W, at least 0
+     * @param wouldPassInAll what all of the exchanger's zones would be passed, in W
+     * @return this zone's ceiling, in W; {@link Double#POSITIVE_INFINITY} for none
+     */
+    public static double share(double most, double wouldPass, double wouldPassInAll) {
+        if (!(most > 0)) {
+            return Double.POSITIVE_INFINITY;
+        }
+        return wouldPass > 0 ? most * Math.min(1, wouldPass / wouldPassInAll) : 0;
     }
 }

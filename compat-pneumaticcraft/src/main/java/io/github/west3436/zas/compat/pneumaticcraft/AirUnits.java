@@ -63,22 +63,4 @@ public final class AirUnits {
                         moles * StandardAir.OXYGEN_FRACTION),
                 TEMPERATURE);
     }
-
-    /**
-     * How much air a leak of PneumaticCraft's gives in a tick: {@code pressure × 40 + 20} mL, cut to
-     * a whole number as PneumaticCraft cuts it, and never more than the air there is. This is the
-     * amount its API documents for {@code IAirHandlerMachine.setSideLeaking}, worked out in the
-     * same float arithmetic.
-     *
-     * @param pressure the handler's pressure in bar, as it reads it
-     * @param air the air it holds, in mL
-     * @return the air that leaks, in mL; 0 if it holds none
-     */
-    public static int leakPerTick(float pressure, int air) {
-        if (air <= 0) {
-            return 0;
-        }
-        int leaked = (int) (pressure * 40) + 20;
-        return Math.max(0, Math.min(leaked, air));
-    }
 }
