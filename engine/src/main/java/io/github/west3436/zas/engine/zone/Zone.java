@@ -25,6 +25,11 @@ public final class Zone {
     private boolean alive = true;
     /** Set by any change to the mixture; wakes sleeping edges at the next exchange (CORE-066). */
     boolean changed;
+    /**
+     * Set by heat conducted through its walls: wakes sleeping edges as {@link #changed} does, without
+     * starting {@link #matchedSeconds} over.
+     */
+    boolean conducted;
     /** Whether the zone is paused (GEO-030): it doesn't exchange, merge or dissolve. */
     boolean paused;
     /** The owners of its pins (API-017, D-64), sorted; pinned if any: it never dissolves into the ambient. */
