@@ -1,6 +1,5 @@
 package io.github.west3436.zas.atmos.gametest;
 
-import io.github.west3436.ss13.device.DeviceTicker;
 import io.github.west3436.ss13.device.DeviceTicks;
 import io.github.west3436.ss13.registry.FrameworkItems;
 import io.github.west3436.ss13.testkit.ListeningPlayer;
@@ -643,17 +642,19 @@ public final class FirelockTests {
     @GameTest(template = "empty", batch = "zas_atmos_firelock_unload", timeoutTicks = Area.CHUNK_WAIT_TICKS)
     public static void cont_092_a_firelock_stays_shut_while_its_controller_is_unloaded(GameTestHelper h) {
         Site s = new Site(h, 6101);
-        // Six chunks east, out of what holds the firelock, so its chunk unloads once its ticket goes.
-        BlockPos far = s.abs(6 * 16 + 2, 1, 5);
+        // Fourteen chunks east, too far for the firelock's ticket to keep it in memory, so that it
+        // really unloads, block entities and all, once its own goes.
+        int x = 14 * 16 + 2;
+        BlockPos far = s.abs(x, 1, 5);
         int nearX = s.origin.getX() >> 4;
         int farX = far.getX() >> 4;
         int z = s.origin.getZ() >> 4;
         s.level.setChunkForced(nearX, z, true);
         s.level.setChunkForced(farX, z, true);
         FirelockBlockEntity f = rooms(s);
-        s.set(6 * 16 + 2, 1, 4, TestParts.battery().defaultBlockState());
+        s.set(x, 1, 4, TestParts.battery().defaultBlockState());
         AreaAirControllerBlockEntity c = s.place(
-                6 * 16 + 2,
+                x,
                 1,
                 5,
                 AtmosBlocks.AREA_AIR_CONTROLLER
@@ -671,7 +672,7 @@ public final class FirelockTests {
                     h.assertFalse(open(s), "the alarm didn't close the firelock");
                     s.level.setChunkForced(farX, z, false);
                 })
-                .thenWaitUntil(() -> h.assertFalse(DeviceTicker.isScheduled(c), "the controller is loaded"))
+                .thenWaitUntil(() -> h.assertTrue(c.isRemoved(), "the controller hasn't unloaded"))
                 .thenExecute(() -> {
                     s.cycles(2, f);
                     h.assertTrue(f.lockdown().isEmpty(), "locked down: " + f.lockdown());

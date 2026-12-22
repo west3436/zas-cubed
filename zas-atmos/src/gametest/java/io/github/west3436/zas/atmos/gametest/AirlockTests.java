@@ -1896,8 +1896,9 @@ public final class AirlockTests {
     @GameTest(template = "empty", batch = TIMED, timeoutTicks = Area.CHUNK_WAIT_TICKS)
     public static void cont_136_an_airlock_unbolts_if_its_controller_went_while_it_was_unloaded(GameTestHelper h) {
         Site s = new Site(h, 6103);
-        // Six chunks east, out of what holds the controller, so its chunk unloads once its ticket goes.
-        int x = 6 * 16 + 2;
+        // Fourteen chunks east, too far for the controller's ticket to keep it in memory, so that it
+        // really unloads, block entities and all, once its own goes.
+        int x = 14 * 16 + 2;
         BlockPos far = s.abs(x, 1, 2);
         int nearX = s.origin.getX() >> 4;
         int farX = far.getX() >> 4;
@@ -1917,19 +1918,21 @@ public final class AirlockTests {
                 AirlockControllerBlockEntity.class);
         s.set(x, 0, 2, Site.STONE);
         airlock(s, x, 2, Direction.EAST, false);
+        AirlockBlockEntity[] airlock = {(AirlockBlockEntity) s.level.getBlockEntity(far)};
         h.assertValueEqual(controller.toggleLink(s.level, far), LinkResult.LINKED, "linking the airlock");
         AirlockBlock.setBolted(s.level, far, true);
         s.level.setChunkForced(farX, z, false);
         h.startSequence()
-                .thenWaitUntil(() -> h.assertFalse(s.level.isLoaded(far), "the airlock's chunk is loaded"))
+                .thenWaitUntil(() -> h.assertTrue(airlock[0].isRemoved(), "the airlock hasn't unloaded"))
                 .thenExecute(() -> s.level.setChunkForced(farX, z, true))
                 .thenWaitUntil(() -> h.assertTrue(airlockSteps(s, far), "the airlock isn't back"))
                 .thenExecute(() -> {
-                    ((AirlockBlockEntity) s.level.getBlockEntity(far)).step();
+                    airlock[0] = (AirlockBlockEntity) s.level.getBlockEntity(far);
+                    airlock[0].step();
                     h.assertTrue(bolted(s, x, 2), "it came unbolted with its controller there");
                     s.level.setChunkForced(farX, z, false);
                 })
-                .thenWaitUntil(() -> h.assertFalse(s.level.isLoaded(far), "the airlock's chunk is loaded"))
+                .thenWaitUntil(() -> h.assertTrue(airlock[0].isRemoved(), "the airlock hasn't unloaded"))
                 .thenExecute(() -> {
                     s.set(2, 2, 1, Site.AIR); // the controller is broken
                     s.level.setChunkForced(farX, z, true);
