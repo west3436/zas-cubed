@@ -8,9 +8,7 @@ import io.github.west3436.zas.api.event.ZoneCreatedEvent;
 import io.github.west3436.zas.api.event.ZoneDissolvedEvent;
 import io.github.west3436.zas.api.event.ZoneLifecycleEvent;
 import io.github.west3436.zas.api.event.ZoneMergedEvent;
-import io.github.west3436.zas.api.event.ZonePausedEvent;
 import io.github.west3436.zas.api.event.ZoneRelocatedEvent;
-import io.github.west3436.zas.api.event.ZoneResumedEvent;
 import io.github.west3436.zas.api.event.ZoneSealedEvent;
 import io.github.west3436.zas.api.event.ZoneSplitEvent;
 import java.util.HashMap;
@@ -38,15 +36,15 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Where the Create: Northstar – Redux adapter starts (SPACE-011). {@code zas}'s adapter loader calls
  * {@link #init} by name, and only with Northstar installed in a version its row supports
- * (COMPAT-001, COMPAT-002); otherwise this class is never loaded. Its two mixins check the same
- * range for themselves.
+ * (COMPAT-001, COMPAT-002); otherwise this class is never loaded. Its mixins check the same range
+ * for themselves.
  *
  * <p>In each server level, ZAS³'s zones are one of Northstar's oxygen sealers ({@link ZoneSealer})
  * and one of its temperature regulators ({@link ZoneClimate}), and Northstar's blocks are told when
  * a zone changes ({@link ZoneUpdates}). Northstar's planets seed ZAS³'s ambients ({@link
  * NorthstarPlanets}), its own sealers' areas are breathable under the Normal preset ({@link
  * SealerAreas}), and its suits' oxygen feeds ZAS³'s internals ({@link SuitOxygen}). What
- * breathing, cold and heat do to entities is ZAS³'s alone (D-51): the mixins stop Northstar's own
+ * breathing, cold and heat do to entities is ZAS³'s alone (D-51): two mixins stop Northstar's own
  * checks of them.
  *
  * <p>Nothing here needs the content mod, so all of it works with the content off (CONT-155).
@@ -97,7 +95,8 @@ public final class NorthstarCompat {
             NorthstarPlanets.serverStopped();
             ZoneUpdates.serverStopped();
         });
-        // The event's parent is abstract, which NeoForge's bus won't listen to.
+        // The event's parent is abstract, which NeoForge's bus won't listen to. A zone that pauses or
+        // resumes keeps its air, so nothing listens for those.
         Consumer<ZoneLifecycleEvent> changed = ZoneUpdates::changed;
         for (Class<? extends ZoneLifecycleEvent> type : List.of(
                 ZoneCreatedEvent.class,
@@ -106,8 +105,6 @@ public final class NorthstarCompat {
                 ZoneBreachedEvent.class,
                 ZoneSealedEvent.class,
                 ZoneDissolvedEvent.class,
-                ZonePausedEvent.class,
-                ZoneResumedEvent.class,
                 ZoneRelocatedEvent.class)) {
             listen(type, changed);
         }
