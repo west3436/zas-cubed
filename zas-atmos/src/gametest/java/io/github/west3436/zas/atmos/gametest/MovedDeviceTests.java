@@ -24,6 +24,7 @@ import io.github.west3436.zas.atmos.controller.ZonePriority;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
 import io.github.west3436.zas.atmos.firelock.FirelockBlock;
 import io.github.west3436.zas.atmos.firelock.FirelockBlockEntity;
+import io.github.west3436.zas.atmos.firelock.FirelockLogic;
 import io.github.west3436.zas.atmos.inline.InlineDeviceEntity;
 import io.github.west3436.zas.atmos.inline.PortedBlock;
 import io.github.west3436.zas.atmos.pipe.PipeBlock;
@@ -493,5 +494,88 @@ public final class MovedDeviceTests {
         h.assertTrue(a.get(9, 1, 2).getValue(FirelockBlock.OPEN), "the firelock stayed shut with its controller gone");
         a.clear(-1, -1, 16, 6);
         h.succeed();
+    }
+
+    /**
+     * The devices of a kind loaded in a level, as firelocks and central controllers look them up, are
+     * those the schedule has, in its order, as devices are placed, moved, unloaded, loaded again and
+     * broken (CONT-092, CONT-156).
+     */
+    @GameTest(template = "empty", timeoutTicks = Area.CHUNK_WAIT_TICKS)
+    public static void cont_156_the_devices_of_a_kind_follow_the_schedule(GameTestHelper h) {
+        Area a = new Area(h, 5513);
+        a.forceLoad(true);
+        a.clear(-1, -1, 16, 6);
+        // Fourteen chunks past the last one force-loaded, so no ticket keeps it in memory once its own goes.
+        BlockPos far = a.abs(15 * 16 + 4, 1, 1);
+        int farX = far.getX() >> 4;
+        int farZ = far.getZ() >> 4;
+        a.level.setChunkForced(farX, farZ, true);
+        sameAsSchedule(h, a, "before anything is placed");
+        BlockState controller = AtmosBlocks.AREA_AIR_CONTROLLER
+                .get()
+                .defaultBlockState()
+                .setValue(AreaAirControllerBlock.FACING, Direction.SOUTH);
+        a.set(4, 1, 0, Area.STONE);
+        a.place(4, 1, 1, controller);
+        a.set(15 * 16 + 4, 1, 0, Area.STONE);
+        a.place(15 * 16 + 4, 1, 1, controller);
+        AtmosDevice there = a.entity(15 * 16 + 4, 1, 1);
+        placeDoor(a, 1, AtmosBlocks.FIRELOCK.get().defaultBlockState());
+        h.assertTrue(listed(a, a.abs(4, 1, 1)) && listed(a, far), "a placed controller isn't listed");
+        sameAsSchedule(h, a, "after placing");
+
+        RelocationResult moved = move(
+                a,
+                BoundingBox.fromCorners(a.abs(0, 0, 0), a.abs(5, 2, 2)),
+                Destination.offset(a.level, new Vec3i(8, 0, 0)),
+                QUIET);
+        h.assertValueEqual(moved.outcome(), RelocationOutcome.MOVED, "the move");
+        h.assertTrue(listed(a, a.abs(12, 1, 1)), "the moved controller isn't listed");
+        h.assertFalse(listed(a, a.abs(4, 1, 1)), "a controller is listed where the moved one was");
+        sameAsSchedule(h, a, "after the move");
+        a.set(12, 1, 1, Area.AIR);
+        h.assertFalse(listed(a, a.abs(12, 1, 1)), "a broken controller is listed");
+        sameAsSchedule(h, a, "after breaking one");
+
+        a.level.setChunkForced(farX, farZ, false);
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(there.isRemoved(), "the far controller hasn't unloaded"))
+                .thenExecute(() -> {
+                    h.assertFalse(listed(a, far), "an unloaded controller is listed");
+                    sameAsSchedule(h, a, "after an unload");
+                    a.level.setChunkForced(farX, farZ, true);
+                })
+                .thenWaitUntil(() -> h.assertTrue(
+                        LoadedBlocks.entity(a.level, far) instanceof AreaAirControllerBlockEntity c
+                                && DeviceTicker.isScheduled(c),
+                        "the far controller isn't back"))
+                .thenExecute(() -> {
+                    h.assertTrue(listed(a, far), "a controller loaded again isn't listed");
+                    sameAsSchedule(h, a, "after a reload");
+                    a.level.setBlockAndUpdate(far, Area.AIR);
+                    a.level.setBlockAndUpdate(far.north(), Area.AIR);
+                    a.level.setChunkForced(farX, farZ, false);
+                    a.clear(-1, -1, 16, 6);
+                    a.forceLoad(false);
+                })
+                .thenSucceed();
+    }
+
+    private static boolean listed(Area a, BlockPos controller) {
+        return AtmosDevice.loaded(a.level, AreaAirControllerBlockEntity.class).stream()
+                .anyMatch(c -> c.getBlockPos().equals(controller));
+    }
+
+    /** Checks each kind's list against the whole schedule's. */
+    private static void sameAsSchedule(GameTestHelper h, Area a, String when) {
+        for (Class<?> kind : List.of(AreaAirControllerBlockEntity.class, FirelockLogic.Holder.class)) {
+            h.assertTrue(
+                    AtmosDevice.loaded(a.level, kind)
+                            .equals(AtmosDevice.loaded(a.level).stream()
+                                    .filter(kind::isInstance)
+                                    .toList()),
+                    "the loaded " + kind.getSimpleName() + "s " + when);
+        }
     }
 }
