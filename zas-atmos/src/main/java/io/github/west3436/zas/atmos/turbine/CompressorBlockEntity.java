@@ -9,6 +9,7 @@ import io.github.west3436.zas.api.gas.GasMixture;
 import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.gas.GasProperties;
 import io.github.west3436.zas.atmos.config.AtmosServerConfig;
+import io.github.west3436.zas.atmos.device.MenuData;
 import io.github.west3436.zas.atmos.device.ZonePort;
 import io.github.west3436.zas.atmos.gas.GasStore;
 import io.github.west3436.zas.atmos.pipe.PipeBlockEntity;
@@ -272,16 +273,14 @@ public class CompressorBlockEntity extends PipeNodeEntity implements MenuProvide
         return switch (index) {
             case CompressorMenu.DATA_STATUS -> (c == null ? TurbineStatus.UNLINKED : c.status()).ordinal();
             case CompressorMenu.DATA_LINKED -> c == null ? 0 : 1;
-            case CompressorMenu.DATA_BUFFER_PRESSURE -> TurbineMenu.shortOf(Math.round(buffer().pressure()));
+            case CompressorMenu.DATA_BUFFER_PRESSURE -> MenuData.whole(buffer().pressure());
             case CompressorMenu.DATA_FUEL -> fuel == null ? -1 : offeredFuels.indexOf(fuel);
             case CompressorMenu.DATA_OXIDIZER -> oxidizer == null ? -1 : offeredOxidizers.indexOf(oxidizer);
-            case CompressorMenu.DATA_BUFFER_FUEL ->
-                fuel == null ? 0 : TurbineMenu.shortOf(Math.round(buffer().partialPressure(fuel)));
+            case CompressorMenu.DATA_BUFFER_FUEL -> fuel == null ? 0 : MenuData.whole(buffer().partialPressure(fuel));
             case CompressorMenu.DATA_BUFFER_OXIDIZER ->
-                oxidizer == null ? 0 : TurbineMenu.shortOf(Math.round(buffer().partialPressure(oxidizer)));
-            case CompressorMenu.DATA_FUEL_RATE -> TurbineMenu.shortOf(Math.round(lastFuel / DeviceTicks.SECONDS * 100));
-            case CompressorMenu.DATA_OXIDIZER_RATE ->
-                TurbineMenu.shortOf(Math.round(lastOxidizer / DeviceTicks.SECONDS * 100));
+                oxidizer == null ? 0 : MenuData.whole(buffer().partialPressure(oxidizer));
+            case CompressorMenu.DATA_FUEL_RATE -> MenuData.hundredths(lastFuel / DeviceTicks.SECONDS);
+            case CompressorMenu.DATA_OXIDIZER_RATE -> MenuData.hundredths(lastOxidizer / DeviceTicks.SECONDS);
             default -> 0;
         };
     }

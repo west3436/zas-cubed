@@ -10,6 +10,7 @@ import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.mutation.GasMutations;
 import io.github.west3436.zas.api.mutation.SourceId;
 import io.github.west3436.zas.atmos.device.CellWatch;
+import io.github.west3436.zas.atmos.device.MenuData;
 import io.github.west3436.zas.atmos.device.ZonePort;
 import io.github.west3436.zas.atmos.failure.ContainerFailure;
 import io.github.west3436.zas.atmos.failure.TankFailure;
@@ -339,19 +340,14 @@ public abstract class PortableGasDevice extends PortableDevice {
         tag.remove(GAS);
     }
 
-    /** The largest value of a pressure in a menu's data, which syncs as shorts. */
-    private static int kilopascals(double kPa) {
-        return (int) Math.min(Short.MAX_VALUE, Math.round(kPa));
-    }
-
     @Override
     protected int menuValue(int index) {
         return switch (index) {
             case PortableGasMenu.DATA_STATUS -> status.ordinal();
             case PortableGasMenu.DATA_AIR ->
-                Double.isNaN(airPressure) ? PortableGasMenu.NO_AIR : kilopascals(airPressure);
+                Double.isNaN(airPressure) ? PortableGasMenu.NO_AIR : MenuData.whole(airPressure);
             case PortableGasMenu.DATA_ON_TANK -> tank.tank().isEmpty() ? 0 : 1;
-            case PortableGasMenu.DATA_STORE -> kilopascals(store.pressure());
+            case PortableGasMenu.DATA_STORE -> MenuData.whole(store.pressure());
             default -> index < PortableMenu.DATA_COUNT ? super.menuValue(index) : 0;
         };
     }

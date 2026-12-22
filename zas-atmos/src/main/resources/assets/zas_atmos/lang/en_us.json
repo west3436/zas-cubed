@@ -241,6 +241,7 @@
   "item.zas_atmos.proximity_sensor": "Proximity Sensor",
   "item.zas_atmos.proximity_sensor.range": "Range: %s blocks",
   "block.zas_atmos.gas_miner": "Gas Miner",
+  "gui.zas_atmos.gas_miner.locked": "Creative or operators only",
   "gui.zas_atmos.gas_miner.status.off": "Off",
   "gui.zas_atmos.gas_miner.status.filling": "Filling",
   "gui.zas_atmos.gas_miner.status.at_target": "At target",

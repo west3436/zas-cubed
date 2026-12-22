@@ -24,8 +24,7 @@ import org.jetbrains.annotations.Nullable;
  * its fuel, oxidizer, burn rate, igniter button and auto switch, and its redstone setting (CONT-170).
  * The server fixes the fuel and oxidizer
  * lists when the window opens and sends them, and a button names a gas only by its place in its list,
- * so a client can't name a gas the server doesn't burn. Menu data syncs as shorts, so the store's FE
- * comes in two halves.
+ * so a client can't name a gas the server doesn't burn.
  */
 public class TurbineControllerMenu extends AbstractContainerMenu {
     /** Switches it on or off. */
@@ -55,44 +54,45 @@ public class TurbineControllerMenu extends AbstractContainerMenu {
     public static final int DATA_CHAMBER_PRESSURE = 3;
     public static final int DATA_CHAMBER_TEMPERATURE = 4;
 
-    /** What the generator makes, FE/t, rounded and capped at 32,767. */
+    /** What the generator makes, FE/t, rounded. */
     public static final int DATA_POWER = 5;
 
-    public static final int DATA_STORED_HIGH = 6;
-    public static final int DATA_STORED_LOW = 7;
-    public static final int DATA_CAPACITY_HIGH = 8;
-    public static final int DATA_CAPACITY_LOW = 9;
+    /** Its stored FE. */
+    public static final int DATA_STORED = 6;
+
+    /** Its store's size, FE. */
+    public static final int DATA_CAPACITY = 7;
 
     /** The top speed, rpm, for the speed bar. */
-    public static final int DATA_TOP_RPM = 10;
+    public static final int DATA_TOP_RPM = 8;
 
     /** The fuel's place in its list, or −1. */
-    public static final int DATA_FUEL = 11;
+    public static final int DATA_FUEL = 9;
 
     /** The oxidizer's place in its list, or −1. */
-    public static final int DATA_OXIDIZER = 12;
+    public static final int DATA_OXIDIZER = 10;
 
     /** The burn rate, hundredths of a mol/s. */
-    public static final int DATA_RATE = 13;
+    public static final int DATA_RATE = 11;
 
-    public static final int DATA_AUTO = 14;
+    public static final int DATA_AUTO = 12;
 
     /** Which parts are linked: 1 the turbine, 2 the compressor, 4 the igniter. */
-    public static final int DATA_LINKS = 15;
+    public static final int DATA_LINKS = 13;
 
     /** The compressor's buffer's pressure, kPa, or {@link #NONE}. */
-    public static final int DATA_BUFFER_PRESSURE = 16;
+    public static final int DATA_BUFFER_PRESSURE = 14;
 
     /** The fuel's partial pressure in the buffer, kPa. */
-    public static final int DATA_BUFFER_FUEL = 17;
+    public static final int DATA_BUFFER_FUEL = 15;
 
     /** The oxidizer's partial pressure in the buffer, kPa. */
-    public static final int DATA_BUFFER_OXIDIZER = 18;
+    public static final int DATA_BUFFER_OXIDIZER = 16;
 
     /** Its {@linkplain RedstoneControl#data() redstone setting and signal} (CONT-170). */
-    public static final int DATA_REDSTONE = 19;
+    public static final int DATA_REDSTONE = 17;
 
-    public static final int DATA_COUNT = 20;
+    public static final int DATA_COUNT = 18;
 
     /** A reading there is none of. */
     public static final int NONE = -1;
@@ -133,11 +133,6 @@ public class TurbineControllerMenu extends AbstractContainerMenu {
         addDataSlots(data);
     }
 
-    /** A value as a short carries it: clamped. */
-    static int shortOf(long value) {
-        return (int) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, value));
-    }
-
     /** A synced value, by its {@code DATA_} index. */
     public int value(int index) {
         return data.get(index);
@@ -173,16 +168,12 @@ public class TurbineControllerMenu extends AbstractContainerMenu {
 
     /** Its stored FE. */
     public int energy() {
-        return join(DATA_STORED_HIGH);
+        return data.get(DATA_STORED);
     }
 
     /** Its store's size, FE. */
     public int capacity() {
-        return join(DATA_CAPACITY_HIGH);
-    }
-
-    private int join(int high) {
-        return ((data.get(high) & 0xFFFF) << 16) | (data.get(high + 1) & 0xFFFF);
+        return data.get(DATA_CAPACITY);
     }
 
     /** Applies a button: the server's half of the window. Unknown ids are refused. */

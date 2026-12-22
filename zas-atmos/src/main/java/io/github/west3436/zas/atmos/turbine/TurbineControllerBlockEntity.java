@@ -13,6 +13,7 @@ import io.github.west3436.zas.api.fire.Fires;
 import io.github.west3436.zas.api.gas.GasMixture;
 import io.github.west3436.zas.atmos.config.AtmosServerConfig;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
+import io.github.west3436.zas.atmos.device.MenuData;
 import io.github.west3436.zas.atmos.igniter.IgniterBlock;
 import io.github.west3436.zas.atmos.igniter.IgniterBlockEntity;
 import io.github.west3436.zas.atmos.registry.AtmosBlockEntities;
@@ -502,37 +503,29 @@ public class TurbineControllerBlockEntity extends AtmosDevice implements MenuPro
         return switch (index) {
             case TurbineControllerMenu.DATA_ON -> on ? 1 : 0;
             case TurbineControllerMenu.DATA_STATUS -> status.ordinal();
-            case TurbineControllerMenu.DATA_RPM -> t == null ? 0 : TurbineControllerMenu.shortOf(Math.round(t.rpm()));
-            case TurbineControllerMenu.DATA_CHAMBER_PRESSURE ->
-                t == null ? 0 : TurbineControllerMenu.shortOf(Math.round(t.chamberPressure()));
+            case TurbineControllerMenu.DATA_RPM -> t == null ? 0 : MenuData.whole(t.rpm());
+            case TurbineControllerMenu.DATA_CHAMBER_PRESSURE -> t == null ? 0 : MenuData.whole(t.chamberPressure());
             case TurbineControllerMenu.DATA_CHAMBER_TEMPERATURE ->
-                t == null ? 0 : TurbineControllerMenu.shortOf(Math.round(t.chamberTemperature()));
-            case TurbineControllerMenu.DATA_POWER ->
-                t == null ? 0 : TurbineControllerMenu.shortOf(Math.round(t.powerPerTick()));
-            case TurbineControllerMenu.DATA_STORED_HIGH -> energy.getEnergyStored() >>> 16;
-            case TurbineControllerMenu.DATA_STORED_LOW -> energy.getEnergyStored() & 0xFFFF;
-            case TurbineControllerMenu.DATA_CAPACITY_HIGH -> energy.getMaxEnergyStored() >>> 16;
-            case TurbineControllerMenu.DATA_CAPACITY_LOW -> energy.getMaxEnergyStored() & 0xFFFF;
+                t == null ? 0 : MenuData.whole(t.chamberTemperature());
+            case TurbineControllerMenu.DATA_POWER -> t == null ? 0 : MenuData.whole(t.powerPerTick());
+            case TurbineControllerMenu.DATA_STORED -> energy.getEnergyStored();
+            case TurbineControllerMenu.DATA_CAPACITY -> energy.getMaxEnergyStored();
             case TurbineControllerMenu.DATA_TOP_RPM ->
-                TurbineControllerMenu.shortOf(AtmosServerConfig.get(AtmosServerConfig.TURBINE_MAX_RPM));
+                MenuData.whole(AtmosServerConfig.get(AtmosServerConfig.TURBINE_MAX_RPM));
             case TurbineControllerMenu.DATA_FUEL -> fuel == null ? -1 : offeredFuels.indexOf(fuel);
             case TurbineControllerMenu.DATA_OXIDIZER -> oxidizer == null ? -1 : offeredOxidizers.indexOf(oxidizer);
-            case TurbineControllerMenu.DATA_RATE -> TurbineControllerMenu.shortOf(Math.round(burnRate() * 100));
+            case TurbineControllerMenu.DATA_RATE -> MenuData.hundredths(burnRate());
             case TurbineControllerMenu.DATA_AUTO -> auto ? 1 : 0;
             case TurbineControllerMenu.DATA_LINKS ->
                 (linked(Part.TURBINE) ? 1 : 0) | (linked(Part.COMPRESSOR) ? 2 : 0) | (linked(Part.IGNITER) ? 4 : 0);
             case TurbineControllerMenu.DATA_BUFFER_PRESSURE ->
                 c == null
                         ? TurbineControllerMenu.NONE
-                        : TurbineControllerMenu.shortOf(Math.round(c.buffer().pressure()));
+                        : MenuData.whole(c.buffer().pressure());
             case TurbineControllerMenu.DATA_BUFFER_FUEL ->
-                c == null || fuel == null
-                        ? 0
-                        : TurbineControllerMenu.shortOf(Math.round(c.buffer().partialPressure(fuel)));
+                c == null || fuel == null ? 0 : MenuData.whole(c.buffer().partialPressure(fuel));
             case TurbineControllerMenu.DATA_BUFFER_OXIDIZER ->
-                c == null || oxidizer == null
-                        ? 0
-                        : TurbineControllerMenu.shortOf(Math.round(c.buffer().partialPressure(oxidizer)));
+                c == null || oxidizer == null ? 0 : MenuData.whole(c.buffer().partialPressure(oxidizer));
             case TurbineControllerMenu.DATA_REDSTONE -> redstone.data();
             default -> 0;
         };

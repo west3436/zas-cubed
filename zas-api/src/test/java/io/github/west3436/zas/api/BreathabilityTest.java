@@ -12,6 +12,7 @@ import io.github.west3436.zas.api.life.BreathReason;
 import io.github.west3436.zas.api.life.BreathSource;
 import io.github.west3436.zas.api.life.Breathability;
 import io.github.west3436.zas.api.life.Breathing;
+import io.github.west3436.zas.api.life.ComfortBand;
 import io.github.west3436.zas.api.life.Hazard;
 import io.github.west3436.zas.api.life.Protection;
 import java.lang.reflect.Method;
@@ -169,6 +170,14 @@ class BreathabilityTest {
         assertEquals(16.0, Breathing.DEFAULT_OXYGEN_MINIMUM);
         assertEquals(16.0, FallbackProvider.INSTANCE.oxygenMinimum());
         assertEquals(16.0, Breathing.oxygenMinimum(), "the API without ZAS³");
+    }
+
+    /** The comfort band (LIFE-011) has a provider default, 220 to 360 K, which the fallback keeps. */
+    @Test
+    void life_011_the_comfort_band_defaults_to_220_to_360_k() throws NoSuchMethodException {
+        assertTrue(ZasApiProvider.class.getMethod("comfortBand").isDefault(), "comfortBand has no default");
+        assertEquals(new ComfortBand(220, 360), FallbackProvider.INSTANCE.comfortBand());
+        assertEquals(ComfortBand.DEFAULT, ComfortBand.current(), "the API without ZAS³");
     }
 
     /**

@@ -100,7 +100,7 @@ final class DeviceParts {
      * ignored, a dot lit while the device gets a signal.
      *
      * @param data the menu's {@link RedstoneControl#data()}
-     * @param press presses a button by its id
+     * @param press presses a button by its id; null to grey the buttons out
      */
     static void redstone(Ui ui, int x, int y, int w, int data, IntConsumer press) {
         io.github.west3436.ss13.client.tgui.DeviceParts.redstone(
@@ -110,7 +110,7 @@ final class DeviceParts {
                 w,
                 RedstoneControl.mode(data).ordinal(),
                 RedstoneControl.signal(data),
-                i -> press.accept(RedstoneControl.FIRST_BUTTON + i));
+                press == null ? null : i -> press.accept(RedstoneControl.FIRST_BUTTON + i));
     }
 
     /** What a device's state row says while redstone holds it. */
@@ -168,10 +168,19 @@ final class DeviceParts {
         if (controlled) {
             int room = w - 2 * Ui.PAD - LOCK_ROOM;
             Component who = controller.map(p -> controllerAt(ui, p, room)).orElseGet(() -> text("controller"));
-            int h = ui.notice(x, y, w, Ui.NOTICE_INFO, Ui.WHITE, who, LOCK_ROOM);
-            ui.lock(x + Ui.PAD, y + 2, Ui.WHITE);
-            y += h + Ui.PAD;
+            y = locked(ui, x, y, w, who);
         }
         return y;
+    }
+
+    /**
+     * A notice with a lock: who can use a window's greyed out controls, as this player can't.
+     *
+     * @return where what's below it starts
+     */
+    static int locked(Ui ui, int x, int y, int w, Component who) {
+        int h = ui.notice(x, y, w, Ui.NOTICE_INFO, Ui.WHITE, who, LOCK_ROOM);
+        ui.lock(x + Ui.PAD, y + 2, Ui.WHITE);
+        return y + h + Ui.PAD;
     }
 }

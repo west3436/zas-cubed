@@ -191,6 +191,9 @@ public final class AtmosServerConfig {
     /** How long a gas miner whose gas went to the open air waits before it tries again, in s (CONT-181). */
     public static final ModConfigSpec.IntValue GAS_MINER_OPEN_AIR_WAIT;
 
+    /** Whether players who aren't operators or in creative can change a gas miner. */
+    public static final ModConfigSpec.BooleanValue GAS_MINER_ANYONE_CAN_CHANGE;
+
     /** How far a remote signaler's signal reaches, in blocks; 0 is the whole dimension (CONT-186). */
     public static final ModConfigSpec.IntValue SIGNALER_RANGE;
 
@@ -413,6 +416,10 @@ public final class AtmosServerConfig {
         GAS_MINER_OPEN_AIR_WAIT = builder.comment(
                         "How long a miner whose gas went to the open air waits before it tries again, in seconds")
                 .defineInRange("open_air_wait", 10, 1, 600);
+        GAS_MINER_ANYONE_CAN_CHANGE = builder.comment(
+                        "Whether every player can change a miner from its window. If false, only operators and",
+                        "players in creative can; the rest can open the window and read it.")
+                .define("anyone_can_change", false);
         builder.pop();
 
         builder.comment("A tank transfer valve's remote signaler and proximity sensor (CONT-186, CONT-187).")

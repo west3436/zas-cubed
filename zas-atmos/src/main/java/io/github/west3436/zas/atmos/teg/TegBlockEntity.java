@@ -11,6 +11,7 @@ import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.gas.GasProperties;
 import io.github.west3436.zas.atmos.config.AtmosServerConfig;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
+import io.github.west3436.zas.atmos.device.MenuData;
 import io.github.west3436.zas.atmos.gas.GasStore;
 import io.github.west3436.zas.atmos.registry.AtmosBlockEntities;
 import io.github.west3436.zas.atmos.registry.AtmosSounds;
@@ -314,19 +315,17 @@ public class TegBlockEntity extends AtmosDevice implements MenuProvider, Redston
         return switch (index) {
             case TegMenu.DATA_ON -> on ? 1 : 0;
             case TegMenu.DATA_STATUS -> status.ordinal();
-            case TegMenu.DATA_POWER -> TegMenu.shortOf(Math.round(powerPerTick));
-            case TegMenu.DATA_STORED_HIGH -> energy.getEnergyStored() >>> 16;
-            case TegMenu.DATA_STORED_LOW -> energy.getEnergyStored() & 0xFFFF;
-            case TegMenu.DATA_CAPACITY_HIGH -> energy.getMaxEnergyStored() >>> 16;
-            case TegMenu.DATA_CAPACITY_LOW -> energy.getMaxEnergyStored() & 0xFFFF;
+            case TegMenu.DATA_POWER -> MenuData.whole(powerPerTick);
+            case TegMenu.DATA_STORED -> energy.getEnergyStored();
+            case TegMenu.DATA_CAPACITY -> energy.getMaxEnergyStored();
             case TegMenu.DATA_REDSTONE -> redstone.data();
             default -> {
                 int i = index - TegMenu.DATA_TEMPERATURE;
                 if (i >= 0 && i < 4) {
-                    yield TegMenu.shortOf(Math.round(temperature[i]));
+                    yield MenuData.whole(temperature[i]);
                 }
                 int p = index - TegMenu.DATA_PRESSURE;
-                yield p >= 0 && p < 4 ? TegMenu.shortOf(Math.round(pressure[p])) : 0;
+                yield p >= 0 && p < 4 ? MenuData.whole(pressure[p]) : 0;
             }
         };
     }

@@ -119,7 +119,9 @@ public class FireExtinguisherItem extends Item {
             empty(level, user);
             return;
         }
-        setCharges(stack, left - 1);
+        if (!user.hasInfiniteMaterials()) {
+            setCharges(stack, left - 1);
+        }
         if (held % SPRAY_SOUND_INTERVAL == 0) {
             server.playSound(
                     null,

@@ -4,6 +4,7 @@ import static io.github.west3436.zas.atmos.gametest.Area.N2;
 import static io.github.west3436.zas.atmos.gametest.Area.O2;
 
 import com.mojang.authlib.GameProfile;
+import io.github.west3436.ss13.device.RedstoneControl;
 import io.github.west3436.ss13.testkit.ListeningPlayer;
 import io.github.west3436.zas.api.atmosphere.Atmospheres;
 import io.github.west3436.zas.api.gas.GasMixture;
@@ -184,6 +185,7 @@ public final class GasMinerTests {
                 new GameProfile(UUID.randomUUID(), "zas_gas_miner"),
                 ClientInformation.createDefault());
         new ListeningPlayer.Recording(a.level, p, sent);
+        p.setGameMode(GameType.CREATIVE);
         p.moveTo(Vec3.atBottomCenterOf(a.abs(2, 1, 2)));
         p.openMenu(m, m::writeMenu);
         h.assertTrue(p.containerMenu instanceof GasMinerMenu, "it opened " + p.containerMenu);
@@ -324,6 +326,59 @@ public final class GasMinerTests {
         h.assertTrue(a.get(2, 1, 2).is(AtmosBlocks.GAS_MINER.get()), "a blast broke it");
         a.clear(-1, -1, 5, 5);
         h.succeed();
+    }
+
+    /**
+     * Anyone can open a miner's window, but the server takes its buttons, the redstone setting's too,
+     * only from a player in creative or an operator, or from anyone once the server's config says so.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void only_creative_players_and_operators_change_a_miner(GameTestHelper h) {
+        Area a = new Area(h, 7319);
+        GasMinerBlockEntity m = rig(a);
+        m.setGas(N2);
+        boolean anyone = AtmosServerConfig.GAS_MINER_ANYONE_CAN_CHANGE.get();
+        try {
+            AtmosServerConfig.GAS_MINER_ANYONE_CAN_CHANGE.set(false);
+            ServerPlayer survival = opened(a, m, GameType.SURVIVAL, false);
+            GasMinerMenu menu = (GasMinerMenu) survival.containerMenu;
+            double target = m.target();
+            double temperature = m.temperature();
+            for (int id = 0; id <= GasMinerMenu.gasButton(menu.gases().size()); id++) {
+                h.assertFalse(menu.clickMenuButton(survival, id), "a survival player's button " + id + " was taken");
+            }
+            h.assertTrue(m.isOn(), "a survival player switched it off");
+            h.assertValueEqual(m.gas(), N2, "its gas after a survival player's buttons");
+            h.assertValueEqual(m.target(), target, "its target after a survival player's buttons");
+            h.assertValueEqual(m.temperature(), temperature, "its temperature after a survival player's buttons");
+            h.assertValueEqual(m.redstone().mode(), RedstoneControl.Mode.IGNORED, "its redstone setting");
+
+            for (ServerPlayer p :
+                    List.of(opened(a, m, GameType.CREATIVE, false), opened(a, m, GameType.SURVIVAL, true))) {
+                boolean on = m.isOn();
+                h.assertTrue(
+                        p.containerMenu.clickMenuButton(p, GasMinerMenu.TOGGLE),
+                        "the switch was refused, creative " + p.isCreative());
+                h.assertTrue(m.isOn() != on, "the switch did nothing, creative " + p.isCreative());
+            }
+
+            AtmosServerConfig.GAS_MINER_ANYONE_CAN_CHANGE.set(true);
+            h.assertTrue(menu.clickMenuButton(survival, GasMinerMenu.TARGET_DOWN_100), "refused with the option on");
+            a.close(m.target(), target - 100, "its target with the option on");
+        } finally {
+            AtmosServerConfig.GAS_MINER_ANYONE_CAN_CHANGE.set(anyone);
+        }
+        h.succeed();
+    }
+
+    /** A player beside a miner with its window open. */
+    private static ServerPlayer opened(Area a, GasMinerBlockEntity m, GameType mode, boolean operator) {
+        ServerPlayer p = ListeningPlayer.client(a.level, Vec3.atBottomCenterOf(a.abs(2, 1, 2)), operator)
+                .player();
+        p.setGameMode(mode);
+        p.openMenu(m, m::writeMenu);
+        a.h.assertTrue(p.containerMenu instanceof GasMinerMenu, "in " + mode + " it opened " + p.containerMenu);
+        return p;
     }
 
     /** CONT-180: saved and read back, a miner keeps its switch, gas, target and temperature. */

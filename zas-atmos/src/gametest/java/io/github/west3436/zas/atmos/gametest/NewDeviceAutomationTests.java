@@ -270,7 +270,7 @@ public final class NewDeviceAutomationTests {
         m.setGas(N2);
         m.setTarget(250);
         a.set(-1, 2, 2, SIGNAL);
-        Player player = h.makeMockPlayer(GameType.SURVIVAL);
+        Player player = h.makeMockPlayer(GameType.CREATIVE);
         GasMinerMenu window = (GasMinerMenu) m.createMenu(1, player.getInventory(), player);
         h.assertTrue(window.clickMenuButton(player, button(RedstoneControl.Mode.LOW)), "the low button");
         h.assertValueEqual(m.redstone().mode(), RedstoneControl.Mode.LOW, "the mode its window set");

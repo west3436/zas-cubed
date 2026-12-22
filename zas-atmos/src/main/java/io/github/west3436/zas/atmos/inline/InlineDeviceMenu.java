@@ -36,7 +36,7 @@ public abstract class InlineDeviceMenu extends AbstractContainerMenu implements 
     /** Its {@linkplain RedstoneControl#data() redstone setting and signal} (CONT-170). */
     public static final int DATA_REDSTONE = 3;
 
-    /** Each port's network's pressure from here on, kPa, rounded and capped at 32,767. */
+    /** Each port's network's pressure from here on, kPa, rounded. */
     public static final int DATA_PRESSURE = 4;
 
     /** The most ports a device has. */

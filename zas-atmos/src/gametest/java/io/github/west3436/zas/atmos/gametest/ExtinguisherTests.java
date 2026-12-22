@@ -30,6 +30,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -245,6 +246,30 @@ public final class ExtinguisherTests {
             InteractionResultHolder<ItemStack> again = stack.use(s.level, p, InteractionHand.MAIN_HAND);
             h.assertFalse(again.getResult().consumesAction(), "an empty extinguisher started a spray");
             h.assertFalse(p.isUsingItem(), "an empty extinguisher is in use");
+            h.succeed();
+        } finally {
+            s.clear();
+        }
+    }
+
+    /** In creative it sprays as ever and uses no charge. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void a_creative_players_extinguisher_keeps_its_charges(GameTestHelper h) {
+        Site s = new Site(h, 7320);
+        try {
+            floor(s);
+            s.set(4, 1, 2, Blocks.FIRE.defaultBlockState());
+            FakePlayer p = holder(s, "zas_creative_extinguisher", 1, 2, Vec3.atBottomCenterOf(s.abs(4, 1, 2)));
+            p.setGameMode(GameType.CREATIVE);
+            ItemStack stack = p.getMainHandItem();
+            FireExtinguisherItem.setCharges(stack, 2);
+            stack.use(s.level, p, InteractionHand.MAIN_HAND);
+            sprayTick(p);
+            h.assertFalse(fire(s, 4, 1, 2), "a creative player's spray left the fire burning");
+            h.assertValueEqual(FireExtinguisherItem.charges(stack), 2, "charges after a creative player's spray");
+            p.setGameMode(GameType.SURVIVAL);
+            sprayTick(p);
+            h.assertValueEqual(FireExtinguisherItem.charges(stack), 1, "charges after a survival player's spray");
             h.succeed();
         } finally {
             s.clear();

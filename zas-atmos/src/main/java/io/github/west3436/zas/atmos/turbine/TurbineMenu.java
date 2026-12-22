@@ -19,7 +19,7 @@ import org.jetbrains.annotations.Nullable;
  * A gas turbine's own window (CONT-161, CONT-163): what its engine is doing and whether a controller
  * links it, its blades' speed, the gas it lets through, from the chamber's pressure to the exhaust's,
  * and what its generator makes. It has no buttons: the engine's controller sets it. The server sends
- * where its controller is as the window opens. Menu data syncs as shorts.
+ * where its controller is as the window opens.
  */
 public class TurbineMenu extends AbstractContainerMenu {
     public static final int DATA_STATUS = 0;
@@ -41,7 +41,7 @@ public class TurbineMenu extends AbstractContainerMenu {
     /** The exhaust's pressure, kPa, rounded. */
     public static final int DATA_EXHAUST_PRESSURE = 6;
 
-    /** What its generator makes, FE/t, rounded and capped at 32,767. */
+    /** What its generator makes, FE/t, rounded. */
     public static final int DATA_POWER = 7;
 
     public static final int DATA_COUNT = 8;
@@ -77,11 +77,6 @@ public class TurbineMenu extends AbstractContainerMenu {
     /** Writes where a turbine's controller is, for the client's window. */
     static void write(RegistryFriendlyByteBuf buf, Optional<BlockPos> controller) {
         ByteBufCodecs.optional(BlockPos.STREAM_CODEC).encode(buf, controller);
-    }
-
-    /** A value as a short carries it: clamped. */
-    static int shortOf(long value) {
-        return (int) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, value));
     }
 
     /** A synced value, by its {@code DATA_} index. */

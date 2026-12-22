@@ -112,6 +112,8 @@ dependencies {
     // SS13 Framework, mod and API, which the unit tests load as plain classes: the device base,
     // whose save formats they read (DATA-012), and the readings' formatting.
     testImplementation "io.github.west3436:ss13-framework:${framework_version}"
+    // GasPartsTest holds the windows' gas colours to zas's own table of them, which main can't read.
+    testCompileOnly project(':zas')
     // The worlds saved by earlier releases, and what reads their files (DATA-012).
     testImplementation project(':zas').sourceSets.test.output
 }
