@@ -6,6 +6,7 @@ import io.github.west3436.ss13.api.power.DevicePower;
 import io.github.west3436.ss13.api.power.PowerChannel;
 import io.github.west3436.ss13.api.power.PowerPriority;
 import io.github.west3436.ss13.api.power.PowerProvider;
+import io.github.west3436.ss13.device.LoadedBlocks;
 import io.github.west3436.zas.api.atmosphere.AtmosphereSample;
 import io.github.west3436.zas.api.atmosphere.AtmosphereState;
 import io.github.west3436.zas.api.atmosphere.Atmospheres;
@@ -55,7 +56,8 @@ import org.jetbrains.annotations.Nullable;
  * the window takes the next airlock or sensor linked instead, and refuses the other kind; a device
  * already in a slot moves to it, swapping with what was there, which is how the player corrects a
  * guess. The guess is made once, at the link: later changes to the zones never move a device. Vents
- * link besides, any number. A link whose loaded block is no longer of its kind is dropped.
+ * link besides, any number. A link whose loaded block is no longer of its kind is dropped. An airlock
+ * that another controller has as a door is refused.
  *
  * <p><b>A cycle</b> runs toward the inner or outer door, and needs both doors, the chamber sensor and
  * that side's sensor. It starts with both airlocks closed and bolted. Each step it runs its vents
@@ -128,6 +130,8 @@ public class AirlockControllerBlockEntity extends AtmosDevice
         SENSOR_FULL,
         /** The armed slot takes the other kind: an airlock for a door, an air sensor for a sensor. */
         WRONG_KIND,
+        /** Another airlock controller has the airlock as a door ({@link #holder}). */
+        TAKEN,
         /** It's not an airlock, a sensor or a vent. */
         NOT_LINKABLE
     }
@@ -162,8 +166,8 @@ public class AirlockControllerBlockEntity extends AtmosDevice
     /** What it draws now: its own draw and that of each loaded vent linked to it (CONT-141). */
     private int currentDraw() {
         int draw = AtmosServerConfig.get(AtmosServerConfig.AIRLOCK_CONTROLLER_DRAW);
-        if (level != null) {
-            for (VentBlockEntity v : vents(level)) {
+        if (level instanceof ServerLevel server) {
+            for (VentBlockEntity v : vents(server)) {
                 draw += v.power().draw();
             }
         }
@@ -223,10 +227,7 @@ public class AirlockControllerBlockEntity extends AtmosDevice
         if (cycling >= 0) {
             for (Slot s : Slot.values()) {
                 BlockPos p = slots[s.ordinal()];
-                if (!s.door()
-                        && p != null
-                        && level.isLoaded(p)
-                        && level.getBlockEntity(p) instanceof AirSensorBlockEntity sensor) {
+                if (!s.door() && p != null && LoadedBlocks.entity(level, p) instanceof AirSensorBlockEntity sensor) {
                     sensor.markCycling(level);
                 }
             }
@@ -239,20 +240,31 @@ public class AirlockControllerBlockEntity extends AtmosDevice
     private void prune(ServerLevel level) {
         for (Slot s : Slot.values()) {
             BlockPos p = slots[s.ordinal()];
-            if (p != null && level.isLoaded(p) && !fits(level, s, p)) {
-                empty(s);
+            if (p != null && loaded(level, p)) {
+                if (!fits(level, s, p)) {
+                    empty(s);
+                } else if (s.door()
+                        && LoadedBlocks.entity(level, p) instanceof AirlockBlockEntity airlock
+                        && airlock.controller() == null) {
+                    airlock.setController(getBlockPos()); // linked before airlocks kept their controller
+                }
             }
         }
-        vents.removeIf(p -> level.isLoaded(p) && !(level.getBlockEntity(p) instanceof VentBlockEntity));
+        vents.removeIf(p -> loaded(level, p) && !(LoadedBlocks.entity(level, p) instanceof VentBlockEntity));
+    }
+
+    /** Whether the block at a position is loaded, so that reading it loads nothing. */
+    private static boolean loaded(ServerLevel level, BlockPos pos) {
+        return LoadedBlocks.chunk(level, pos) != null;
     }
 
     private static boolean fits(ServerLevel level, Slot slot, BlockPos pos) {
-        return slot.door() ? isAirlock(level, pos) : level.getBlockEntity(pos) instanceof AirSensorBlockEntity;
+        return slot.door() ? isAirlock(level, pos) : LoadedBlocks.entity(level, pos) instanceof AirSensorBlockEntity;
     }
 
     private static boolean isAirlock(ServerLevel level, BlockPos origin) {
-        BlockState state = level.getBlockState(origin);
-        return state.getBlock() instanceof AirlockBlock && AirlockBlock.isOrigin(state);
+        BlockState state = LoadedBlocks.state(level, origin);
+        return state != null && state.getBlock() instanceof AirlockBlock && AirlockBlock.isOrigin(state);
     }
 
     /** Reads the chamber and each side at its sensor, NaN where it can't. */
@@ -263,7 +275,7 @@ public class AirlockControllerBlockEntity extends AtmosDevice
     }
 
     private static double pressure(ServerLevel level, BlockPos sensor) {
-        if (sensor == null || !level.isLoaded(sensor)) {
+        if (sensor == null || !loaded(level, sensor)) {
             return Double.NaN;
         }
         AtmosphereSample sample = Atmospheres.at(level, Vec3.atCenterOf(sensor));
@@ -292,7 +304,7 @@ public class AirlockControllerBlockEntity extends AtmosDevice
             cycling = -1;
             step = null;
             lastOpened = done;
-            if (level.isLoaded(toward)) {
+            if (loaded(level, toward)) {
                 AirlockBlock.setBolted(level, toward, false);
                 AirlockBlock.openIfFree(level, toward);
             }
@@ -301,16 +313,16 @@ public class AirlockControllerBlockEntity extends AtmosDevice
 
     private void closeAndBolt(ServerLevel level) {
         for (BlockPos a : airlocks()) {
-            if (a != null && level.isLoaded(a)) {
+            if (a != null && loaded(level, a)) {
                 AirlockBlock.setBolted(level, a, true);
             }
         }
     }
 
-    private List<VentBlockEntity> vents(net.minecraft.world.level.Level level) {
+    private List<VentBlockEntity> vents(ServerLevel level) {
         List<VentBlockEntity> out = new ArrayList<>();
         for (BlockPos p : vents) {
-            if (level.isLoaded(p) && level.getBlockEntity(p) instanceof VentBlockEntity v) {
+            if (LoadedBlocks.entity(level, p) instanceof VentBlockEntity v) {
                 out.add(v);
             }
         }
@@ -426,10 +438,8 @@ public class AirlockControllerBlockEntity extends AtmosDevice
     }
 
     private static boolean bolted(ServerLevel level, BlockPos airlock) {
-        return airlock != null
-                && level.isLoaded(airlock)
-                && isAirlock(level, airlock)
-                && level.getBlockState(airlock).getValue(AirlockBlock.BOLTED);
+        BlockState state = airlock == null ? null : LoadedBlocks.state(level, airlock);
+        return state != null && state.getBlock() instanceof AirlockBlock && state.getValue(AirlockBlock.BOLTED);
     }
 
     /** Called when the linked airlock whose origin is at {@code airlock} opens, for {@link #pressSensor}. */
@@ -443,8 +453,8 @@ public class AirlockControllerBlockEntity extends AtmosDevice
 
     /** The loaded controller that has the air sensor at {@code sensor} in a slot, if any. */
     public static Optional<AirlockControllerBlockEntity> linkingSensor(ServerLevel level, BlockPos sensor) {
-        for (AtmosDevice d : AtmosDevice.loaded(level)) {
-            if (d instanceof AirlockControllerBlockEntity c && !c.isRemoved()) {
+        for (AirlockControllerBlockEntity c : AtmosDevice.loaded(level, AirlockControllerBlockEntity.class)) {
+            if (!c.isRemoved()) {
                 Slot s = c.slotOf(sensor);
                 if (s != null && !s.door()) {
                     return Optional.of(c);
@@ -456,11 +466,11 @@ public class AirlockControllerBlockEntity extends AtmosDevice
 
     /**
      * The loaded controller that has the airlock whose origin is at {@code airlock} as a door, if any.
-     * A controller has an airlock once, so the first found is the only one.
+     * A controller has an airlock once and refuses another's, so the first found is the only one.
      */
     public static Optional<AirlockControllerBlockEntity> linking(ServerLevel level, BlockPos airlock) {
-        for (AtmosDevice d : AtmosDevice.loaded(level)) {
-            if (d instanceof AirlockControllerBlockEntity c && !c.isRemoved()) {
+        for (AirlockControllerBlockEntity c : AtmosDevice.loaded(level, AirlockControllerBlockEntity.class)) {
+            if (!c.isRemoved()) {
                 Slot s = c.slotOf(airlock);
                 if (s != null && s.door()) {
                     return Optional.of(c);
@@ -468,6 +478,34 @@ public class AirlockControllerBlockEntity extends AtmosDevice
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * The controller that has a loaded airlock as a door, whether it is loaded or not, or null: an
+     * airlock keeps where its controller is.
+     */
+    public static @Nullable BlockPos holder(ServerLevel level, BlockPos airlock) {
+        Optional<AirlockControllerBlockEntity> loaded = linking(level, airlock);
+        if (loaded.isPresent()) {
+            return loaded.get().getBlockPos();
+        }
+        BlockPos kept = LoadedBlocks.entity(level, airlock) instanceof AirlockBlockEntity be ? be.controller() : null;
+        return kept != null && !loaded(level, kept) ? kept : null;
+    }
+
+    /** Whether it has the airlock whose origin is at {@code airlock} as a door. */
+    boolean hasDoor(BlockPos airlock) {
+        Slot s = slotOf(airlock);
+        return s != null && s.door();
+    }
+
+    /** Lets go of a loaded airlock that is no longer a door of this controller's: it unbolts. */
+    private void letGo(ServerLevel level, BlockPos airlock) {
+        AirlockBlock.setBolted(level, airlock, false);
+        if (LoadedBlocks.entity(level, airlock) instanceof AirlockBlockEntity be
+                && getBlockPos().equals(be.controller())) {
+            be.setController(null);
+        }
     }
 
     // ---- Slots and links (CONT-138, CONT-153) -----------------------------------------------
@@ -484,8 +522,8 @@ public class AirlockControllerBlockEntity extends AtmosDevice
     }
 
     /**
-     * Empties a slot. Emptying a door unbolts its airlock and stops a cycle; emptying a sensor a
-     * cycle reads stops it.
+     * Empties a slot. Emptying a door unbolts its airlock, once it is loaded, and stops a cycle;
+     * emptying a sensor a cycle reads stops it.
      *
      * @return false if it was empty
      */
@@ -497,8 +535,8 @@ public class AirlockControllerBlockEntity extends AtmosDevice
         empty(slot);
         if (slot.door()) {
             stop();
-            if (level instanceof ServerLevel server && server.isLoaded(was)) {
-                AirlockBlock.setBolted(server, was, false);
+            if (level instanceof ServerLevel server && loaded(server, was)) {
+                letGo(server, was);
             }
         } else if (cycling >= 0 && (slot == Slot.CHAMBER_SENSOR || slot == Slot.sensor(cycling))) {
             stop();
@@ -544,22 +582,27 @@ public class AirlockControllerBlockEntity extends AtmosDevice
      *       first empty slot of its kind), or else to the first empty slot of its kind.
      *   <li>Unlinking a door unbolts its airlock and stops a cycle, and unlinking a sensor a cycle
      *       reads stops it. Moving a device stops a cycle.
+     *   <li>An airlock another controller has as a door is refused, and an armed slot stays armed.
      * </ul>
      */
     public LinkResult toggleLink(ServerLevel level, BlockPos pos) {
         pos = pos.immutable();
         Slot in = slotOf(pos);
         boolean airlock = isAirlock(level, pos);
-        boolean sensor = !airlock && level.getBlockEntity(pos) instanceof AirSensorBlockEntity;
+        boolean sensor = !airlock && LoadedBlocks.entity(level, pos) instanceof AirSensorBlockEntity;
         if (armed != null && (airlock || sensor)) {
             if (armed.door() != airlock) {
                 return LinkResult.WRONG_KIND;
+            }
+            if (airlock && in == null && holder(level, pos) != null) {
+                return LinkResult.TAKEN;
             }
             Slot target = armed;
             armed = null;
             if (in == null) {
                 clear(target);
                 put(target, pos, true);
+                keep(level, pos);
             } else if (in != target) {
                 swap(in, target, true);
             } else {
@@ -577,6 +620,9 @@ public class AirlockControllerBlockEntity extends AtmosDevice
             return LinkResult.UNLINKED;
         }
         if (airlock || sensor) {
+            if (airlock && holder(level, pos) != null) {
+                return LinkResult.TAKEN;
+            }
             Slot free = firstEmpty(airlock);
             if (free == null) {
                 return airlock ? LinkResult.AIRLOCKS_FULL : LinkResult.SENSOR_FULL;
@@ -590,15 +636,23 @@ public class AirlockControllerBlockEntity extends AtmosDevice
             } else {
                 put(firstEmpty(airlock), pos, false);
             }
+            keep(level, pos);
             setChanged();
             return LinkResult.LINKED;
         }
-        if (level.getBlockEntity(pos) instanceof VentBlockEntity) {
+        if (LoadedBlocks.entity(level, pos) instanceof VentBlockEntity) {
             vents.add(pos);
             setChanged();
             return LinkResult.LINKED;
         }
         return LinkResult.NOT_LINKABLE;
+    }
+
+    /** Has an airlock just linked keep where its controller is. */
+    private void keep(ServerLevel level, BlockPos pos) {
+        if (LoadedBlocks.entity(level, pos) instanceof AirlockBlockEntity airlock) {
+            airlock.setController(getBlockPos());
+        }
     }
 
     private boolean isSure(Slot slot) {
@@ -656,10 +710,11 @@ public class AirlockControllerBlockEntity extends AtmosDevice
 
         /** The cells in front of and behind the airlock whose origin is at {@code origin}, if there's one. */
         static Sides of(ServerLevel level, @Nullable BlockPos origin) {
-            if (origin == null || !level.isLoaded(origin) || !isAirlock(level, origin)) {
+            BlockState state = origin == null ? null : LoadedBlocks.state(level, origin);
+            if (state == null || !(state.getBlock() instanceof AirlockBlock) || !AirlockBlock.isOrigin(state)) {
                 return NONE;
             }
-            Direction facing = level.getBlockState(origin).getValue(AirlockBlock.FACING);
+            Direction facing = state.getValue(AirlockBlock.FACING);
             AtmosphereSample front = Atmospheres.at(level, Vec3.atCenterOf(origin.relative(facing)));
             AtmosphereSample back = Atmospheres.at(level, Vec3.atCenterOf(origin.relative(facing.getOpposite())));
             return new Sides(key(front), key(back), front.pressure(), back.pressure());
@@ -682,12 +737,15 @@ public class AirlockControllerBlockEntity extends AtmosDevice
         }
     }
 
-    /** Called by the block when the controller is removed: unbolts its airlocks. */
+    /**
+     * Called by the block when the controller is removed: unbolts its airlocks. One that isn't loaded
+     * unbolts itself once it is.
+     */
     void removedFromWorld(ServerLevel level) {
         cycling = -1;
         for (BlockPos a : airlocks()) {
-            if (a != null && level.isLoaded(a)) {
-                AirlockBlock.setBolted(level, a, false);
+            if (a != null && loaded(level, a)) {
+                letGo(level, a);
             }
         }
     }

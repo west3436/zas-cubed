@@ -3,6 +3,7 @@ package io.github.west3436.zas.atmos.controller;
 import io.github.west3436.ss13.api.label.Labels;
 import io.github.west3436.ss13.device.DeviceData;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -119,6 +120,33 @@ public final class CentralClaims extends SavedData {
         if (c == null || !c.central.equals(central)) {
             put(controller, central);
         }
+    }
+
+    /** A claim taken out of a table, to be put back at another place. */
+    public record Taken(BlockPos controller, BlockPos central, ZonePriority priority, Readings last) {}
+
+    /** Takes the claims on these area air controllers out of the table, in the order they were made. */
+    public List<Taken> take(Collection<BlockPos> controllers) {
+        List<Map.Entry<BlockPos, Claim>> found = new ArrayList<>();
+        for (BlockPos p : controllers) {
+            Claim c = claims.remove(p);
+            if (c != null) {
+                found.add(Map.entry(p, c));
+                setDirty();
+            }
+        }
+        found.sort(Comparator.comparingLong(e -> e.getValue().order));
+        List<Taken> out = new ArrayList<>(found.size());
+        found.forEach(
+                e -> out.add(new Taken(e.getKey(), e.getValue().central, e.getValue().priority, e.getValue().last)));
+        return out;
+    }
+
+    /** Puts a claim in the table, over any there, at the end of its central controller's order. */
+    public void put(Taken taken) {
+        put(taken.controller(), taken.central());
+        setPriority(taken.controller(), taken.priority());
+        record(taken.controller(), taken.last());
     }
 
     private void put(BlockPos controller, BlockPos central) {

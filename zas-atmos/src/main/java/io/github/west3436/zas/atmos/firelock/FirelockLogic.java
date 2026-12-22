@@ -1,14 +1,21 @@
 package io.github.west3436.zas.atmos.firelock;
 
+import io.github.west3436.ss13.device.LoadedBlocks;
 import io.github.west3436.zas.api.atmosphere.AtmosphereSample;
 import io.github.west3436.zas.api.atmosphere.AtmosphereState;
 import io.github.west3436.zas.api.atmosphere.Atmospheres;
 import io.github.west3436.zas.atmos.controller.AreaAirControllerBlockEntity;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.UnaryOperator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A firelock's work, once per atmos tick (CONT-043, CONT-092, CONT-093, architecture §11.8), for
@@ -18,7 +25,9 @@ import net.minecraft.server.level.ServerLevel;
  * <ul>
  *   <li><b>The alarm.</b> It is alarmed while any area air controller covering it is at danger 2.
  *       A controller covers it if the cell on either side is in its zone, or if the firelock itself
- *       is linked to it with the multitool ({@link AreaAirControllerBlockEntity#covers}).
+ *       is linked to it with the multitool ({@link AreaAirControllerBlockEntity#covers}). A
+ *       controller that alarmed it and then unloaded alarms it still, until it is loaded and says
+ *       otherwise, or is gone.
  *   <li><b>Closing</b> (CONT-043). When the alarm starts, an open firelock closes. The controller
  *       steps it at once ({@link #alarmRaised}), so it closes in the atmos tick the controller
  *       alarms. While the alarm lasts, a firelock opened by hand or forced open closes again after
@@ -70,6 +79,9 @@ public final class FirelockLogic {
     }
 
     private boolean alarm;
+    /** Where the controllers that alarm it are, as of its last step. */
+    private final Set<BlockPos> alarmedBy = new LinkedHashSet<>();
+
     private boolean closedByAlarm;
     private int reclose = -1;
     private Optional<Lockdown> lockdown = Optional.empty();
@@ -106,14 +118,40 @@ public final class FirelockLogic {
         door.setLocked(level, lockdown.isPresent());
     }
 
-    /** Whether any loaded controller at danger 2 covers the firelock linked at {@code at}. */
-    private static boolean alarmed(ServerLevel level, BlockPos at, AtmosphereSample front, AtmosphereSample back) {
-        for (AtmosDevice d : AtmosDevice.loaded(level)) {
-            if (d instanceof AreaAirControllerBlockEntity c && c.alarming() && c.covers(at, front, back)) {
-                return true;
+    /**
+     * Whether the firelock linked at {@code at} is alarmed: a loaded controller at danger 2 covers it,
+     * or one that alarmed it at its last step can't be asked now ({@link #silent}).
+     */
+    private boolean alarmed(ServerLevel level, BlockPos at, AtmosphereSample front, AtmosphereSample back) {
+        alarmedBy.removeIf(p -> !silent(level, p));
+        for (AreaAirControllerBlockEntity c : AtmosDevice.loaded(level, AreaAirControllerBlockEntity.class)) {
+            if (c.alarming() && c.covers(at, front, back)) {
+                alarmedBy.add(c.getBlockPos());
             }
         }
-        return false;
+        return !alarmedBy.isEmpty();
+    }
+
+    /** Whether the controller at a position is unloaded, or loaded and hasn't read its air since. */
+    private static boolean silent(ServerLevel level, BlockPos controller) {
+        return LoadedBlocks.chunk(level, controller) == null
+                || (LoadedBlocks.entity(level, controller) instanceof AreaAirControllerBlockEntity c
+                        && !c.hasReading());
+    }
+
+    /**
+     * The controllers that alarm it after a mover moved it (CONT-156): each is where {@code rebase}
+     * says, or no longer alarms it for null.
+     */
+    public void rebase(UnaryOperator<@Nullable BlockPos> rebase) {
+        List<BlockPos> was = new ArrayList<>(alarmedBy);
+        alarmedBy.clear();
+        for (BlockPos p : was) {
+            BlockPos to = rebase.apply(p);
+            if (to != null) {
+                alarmedBy.add(to);
+            }
+        }
     }
 
     /**
@@ -125,12 +163,12 @@ public final class FirelockLogic {
      * @param controller the controller now at danger 2
      */
     public static void alarmRaised(ServerLevel level, AreaAirControllerBlockEntity controller) {
-        for (AtmosDevice d : AtmosDevice.loaded(level)) {
-            if (d instanceof Holder h
+        for (Holder h : AtmosDevice.loaded(level, Holder.class)) {
+            if (h instanceof AtmosDevice d
                     && h.hasFirelock()
                     && !h.firelock().alarm
                     && !d.isRemoved()
-                    && level.isLoaded(d.getBlockPos())) {
+                    && LoadedBlocks.chunk(level, d.getBlockPos()) != null) {
                 Door door = h.firelockDoor();
                 if (controller.covers(
                         door.linkPos(), Atmospheres.at(level, door.front()), Atmospheres.at(level, door.back()))) {
@@ -171,14 +209,22 @@ public final class FirelockLogic {
     /** Forgets everything, as a firelock just fitted or removed. */
     public void reset() {
         alarm = false;
+        alarmedBy.clear();
         closedByAlarm = false;
         reclose = -1;
         lockdown = Optional.empty();
     }
 
-    /** Saves the alarm, whether it closed the firelock, the re-close countdown and the lockdown. */
+    /**
+     * Saves the alarm and whose it is, whether it closed the firelock, the re-close countdown and the
+     * lockdown.
+     */
     public void save(CompoundTag tag) {
         tag.putBoolean("Alarm", alarm);
+        if (!alarmedBy.isEmpty()) {
+            tag.putLongArray(
+                    "AlarmedBy", alarmedBy.stream().mapToLong(BlockPos::asLong).toArray());
+        }
         tag.putBoolean("ClosedByAlarm", closedByAlarm);
         tag.putInt("Reclose", reclose);
         lockdown.ifPresent(l -> {
@@ -187,9 +233,13 @@ public final class FirelockLogic {
         });
     }
 
-    /** Loads what {@link #save} wrote. */
+    /** Loads what {@link #save} wrote. An older save doesn't say whose alarm it was: loaded controllers do. */
     public void load(CompoundTag tag) {
         alarm = tag.getBoolean("Alarm");
+        alarmedBy.clear();
+        for (long p : tag.getLongArray("AlarmedBy")) {
+            alarmedBy.add(BlockPos.of(p));
+        }
         closedByAlarm = tag.getBoolean("ClosedByAlarm");
         reclose = tag.contains("Reclose") ? tag.getInt("Reclose") : -1;
         lockdown = Optional.empty();

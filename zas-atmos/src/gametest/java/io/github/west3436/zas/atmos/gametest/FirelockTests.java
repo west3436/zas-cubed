@@ -1,5 +1,6 @@
 package io.github.west3436.zas.atmos.gametest;
 
+import io.github.west3436.ss13.device.DeviceTicks;
 import io.github.west3436.ss13.registry.FrameworkItems;
 import io.github.west3436.ss13.testkit.ListeningPlayer;
 import io.github.west3436.ss13.testkit.SoundLog;
@@ -10,8 +11,11 @@ import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.gas.StandardAir;
 import io.github.west3436.zas.api.mutation.GasMutations;
 import io.github.west3436.zas.atmos.ZasAtmosMod;
+import io.github.west3436.zas.atmos.config.AtmosServerConfig;
+import io.github.west3436.zas.atmos.controller.AreaAirControllerBlock;
 import io.github.west3436.zas.atmos.controller.AreaAirControllerBlockEntity;
 import io.github.west3436.zas.atmos.controller.ControllerPreset;
+import io.github.west3436.zas.atmos.controller.DangerLevel;
 import io.github.west3436.zas.atmos.firelock.FirelockBlock;
 import io.github.west3436.zas.atmos.firelock.FirelockBlockEntity;
 import io.github.west3436.zas.atmos.firelock.Lockdown;
@@ -35,6 +39,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -590,5 +595,111 @@ public final class FirelockTests {
             DeviceSoundTests.played(h, lower, "forced shut", AtmosSounds.FIRELOCK_CLOSE, AtmosSounds.FIRELOCK_FORCE);
             player.discard();
         });
+    }
+
+    // ---- An alarm outlasts what interrupts it (CONT-092) -----------------------------------------
+
+    /**
+     * A controller that misses a payment keeps its alarm, so a firelock doesn't flap while its power
+     * comes and goes. Without power for 10 s its alarm ends, as after 10 s of good air (CONT-046,
+     * CONT-092).
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void cont_092_a_missed_payment_does_not_reopen_a_firelock(GameTestHelper h) {
+        Site s = new Site(h, 6100);
+        run(h, s, () -> {
+            FirelockBlockEntity f = rooms(s);
+            AreaAirControllerBlockEntity a = s.controller(2); // with no FE block: it has what the test gives it
+            int own = AtmosServerConfig.get(AtmosServerConfig.CONTROLLER_DRAW) * DeviceTicks.PERIOD;
+            a.buffer().set(own);
+            s.cycle(a, f);
+            s.addKpa(2, 2, 2, CO2, 20);
+            s.addKpa(6, 2, 2, CO2, 20); // the same on both sides, so no lockdown holds it
+            a.buffer().set(own);
+            s.cycle(a, f);
+            h.assertFalse(open(s), "the alarm didn't close the firelock");
+            for (int i = 0; i < 12; i++) {
+                a.buffer().set(i % 4 == 3 ? own : 0);
+                s.cycle(a, f);
+                h.assertValueEqual(a.powered(), i % 4 == 3, "power at step " + i);
+                h.assertTrue(f.lockdown().isEmpty(), "locked down: " + f.lockdown());
+                h.assertFalse(open(s), "the firelock opened at step " + i + ", with its controller paid 1 step in 4");
+            }
+            for (int i = 1; i <= DangerLevel.FALL_READINGS; i++) {
+                h.assertFalse(open(s), "the firelock opened after " + (i - 1) + " s without power");
+                s.cycle(a, f);
+            }
+            h.assertFalse(a.alarming(), "the alarm outlasted 10 s without power");
+            h.assertTrue(open(s), "the firelock is still shut after 10 s without power");
+        });
+    }
+
+    /**
+     * A firelock whose alarming controller unloads stays closed, though both its sides read as safe,
+     * and across a save of its own. Once the controller is loaded again and its air is good for 10 s,
+     * the firelock reopens (CONT-092).
+     */
+    @GameTest(template = "empty", batch = "zas_atmos_firelock_unload", timeoutTicks = Area.CHUNK_WAIT_TICKS)
+    public static void cont_092_a_firelock_stays_shut_while_its_controller_is_unloaded(GameTestHelper h) {
+        Site s = new Site(h, 6101);
+        // Fourteen chunks east, too far for the firelock's ticket to keep it in memory, so that it
+        // really unloads, block entities and all, once its own goes.
+        int x = 14 * 16 + 2;
+        BlockPos far = s.abs(x, 1, 5);
+        int nearX = s.origin.getX() >> 4;
+        int farX = far.getX() >> 4;
+        int z = s.origin.getZ() >> 4;
+        s.level.setChunkForced(nearX, z, true);
+        s.level.setChunkForced(farX, z, true);
+        FirelockBlockEntity f = rooms(s);
+        s.set(x, 1, 4, TestParts.battery().defaultBlockState());
+        AreaAirControllerBlockEntity c = s.place(
+                x,
+                1,
+                5,
+                AtmosBlocks.AREA_AIR_CONTROLLER
+                        .get()
+                        .defaultBlockState()
+                        .setValue(AreaAirControllerBlock.FACING, Direction.SOUTH),
+                AreaAirControllerBlockEntity.class);
+        c.toggleLink(f.getBlockPos());
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(f.stepping() && c.stepping(), "the chunks don't tick yet"))
+                .thenExecute(() -> {
+                    c.setPreset(ControllerPreset.VACUUM); // so 1 atm of open air is danger 2
+                    s.cycle(c, f);
+                    h.assertTrue(c.alarming(), "the controller isn't at danger 2");
+                    h.assertFalse(open(s), "the alarm didn't close the firelock");
+                    s.level.setChunkForced(farX, z, false);
+                })
+                .thenWaitUntil(() -> h.assertTrue(c.isRemoved(), "the controller hasn't unloaded"))
+                .thenExecute(() -> {
+                    s.cycles(2, f);
+                    h.assertTrue(f.lockdown().isEmpty(), "locked down: " + f.lockdown());
+                    h.assertFalse(open(s), "the firelock reopened when its controller unloaded");
+                    CompoundTag saved = f.saveWithoutMetadata(s.level.registryAccess());
+                    f.loadWithComponents(saved, s.level.registryAccess());
+                    s.cycles(2, f);
+                    h.assertTrue(f.alarm() && !open(s), "the firelock reopened after a reload of its own");
+                    h.assertTrue(f.closedByAlarm(), "it forgot the alarm closed it");
+                    s.level.setChunkForced(farX, z, true);
+                })
+                .thenWaitUntil(() -> h.assertTrue(
+                        s.level.getBlockEntity(far) instanceof AreaAirControllerBlockEntity back && back.stepping(),
+                        "the controller isn't back"))
+                .thenExecute(() -> {
+                    s.cycles(2, f);
+                    h.assertFalse(open(s), "the firelock reopened as its controller came back");
+                    ((AreaAirControllerBlockEntity) s.level.getBlockEntity(far)).setPreset(ControllerPreset.HUMAN);
+                })
+                .thenWaitUntil(() -> h.assertTrue(open(s), "the firelock is still shut with its controller clear"))
+                .thenExecute(() -> {
+                    s.level.setBlockAndUpdate(far, Site.AIR);
+                    s.level.setBlockAndUpdate(far.north(), Site.AIR);
+                    s.clear();
+                    s.level.setChunkForced(nearX, z, false);
+                    s.level.setChunkForced(farX, z, false);
+                })
+                .thenSucceed();
     }
 }

@@ -11,6 +11,7 @@ import io.github.west3436.ss13.device.RedstoneControlled;
 import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.mutation.GasMutations;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
+import io.github.west3436.zas.atmos.device.MenuData;
 import io.github.west3436.zas.atmos.gas.GasFate;
 import io.github.west3436.zas.atmos.pipe.GasHandlers;
 import io.github.west3436.zas.atmos.pipe.PipeHost;
@@ -330,7 +331,7 @@ public abstract class InlineDeviceEntity extends AtmosDevice
         return InlineDeviceMenu.DATA_COUNT;
     }
 
-    /** A data slot's value. Menu data syncs as shorts. A device with values of its own adds them. */
+    /** A data slot's value. A device with values of its own adds them. */
     protected int dataValue(int index) {
         return switch (index) {
             case InlineDeviceMenu.DATA_ON -> on ? 1 : 0;
@@ -339,9 +340,7 @@ public abstract class InlineDeviceEntity extends AtmosDevice
             case InlineDeviceMenu.DATA_REDSTONE -> redstone.data();
             default -> {
                 int port = index - InlineDeviceMenu.DATA_PRESSURE;
-                yield port >= 0 && port < ports.length
-                        ? (int) Math.min(Short.MAX_VALUE, Math.round(portPressure(port)))
-                        : 0;
+                yield port >= 0 && port < ports.length ? MenuData.whole(portPressure(port)) : 0;
             }
         };
     }

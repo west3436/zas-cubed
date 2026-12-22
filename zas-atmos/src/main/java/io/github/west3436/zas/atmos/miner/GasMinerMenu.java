@@ -1,6 +1,7 @@
 package io.github.west3436.zas.atmos.miner;
 
 import io.github.west3436.ss13.device.RedstoneControl;
+import io.github.west3436.zas.atmos.device.ListButtons;
 import io.github.west3436.zas.atmos.registry.AtmosBlocks;
 import io.github.west3436.zas.atmos.registry.AtmosMenus;
 import io.netty.buffer.ByteBuf;
@@ -22,7 +23,8 @@ import org.jetbrains.annotations.Nullable;
  * A gas miner's window (CONT-180, CONT-074): its switch, state and room, its redstone setting
  * (CONT-170), its target and temperature, and the gas it makes. The server fixes the gas list when the window opens and sends it, and a
  * button names a gas only by its place in that list, so a client can't name a gas the server doesn't
- * define. The server clamps the target and temperature.
+ * define. The server clamps the target and temperature, and refuses every button of a player who may
+ * not change a miner ({@link GasMinerBlockEntity#mayChange}).
  */
 public class GasMinerMenu extends AbstractContainerMenu {
     /** Switches it on or off. */
@@ -45,9 +47,6 @@ public class GasMinerMenu extends AbstractContainerMenu {
      * ({@link #gasButton}).
      */
     public static final int GAS = 11;
-
-    /** How many ids the redstone setting's buttons take. */
-    private static final int REDSTONE_BUTTONS = RedstoneControl.LAST_BUTTON - RedstoneControl.FIRST_BUTTON + 1;
 
     public static final int DATA_ON = 0;
     /** The place of its gas in the list, or −1. */
@@ -131,16 +130,7 @@ public class GasMinerMenu extends AbstractContainerMenu {
 
     /** The button that picks the gas at a place in the list: they skip the redstone setting's. */
     public static int gasButton(int index) {
-        int id = GAS + index;
-        return id < RedstoneControl.FIRST_BUTTON ? id : id + REDSTONE_BUTTONS;
-    }
-
-    /** The place in the list of the gas a button picks, or -1 for a button that picks none. */
-    static int gasIndex(int id) {
-        if (id < GAS || RedstoneControl.isButton(id)) {
-            return -1;
-        }
-        return id < RedstoneControl.FIRST_BUTTON ? id - GAS : id - GAS - REDSTONE_BUTTONS;
+        return ListButtons.button(GAS, index);
     }
 
     /** The synced status. */
@@ -151,13 +141,13 @@ public class GasMinerMenu extends AbstractContainerMenu {
     /** Applies a button: the server's half of the window. Unknown ids are refused. */
     @Override
     public boolean clickMenuButton(Player player, int id) {
-        if (miner == null || miner.isRemoved() || player.isSpectator()) {
+        if (miner == null || miner.isRemoved() || player.isSpectator() || !GasMinerBlockEntity.mayChange(player)) {
             return false;
         }
         if (RedstoneControl.isButton(id)) {
             return miner.redstone().button(id);
         }
-        int gas = gasIndex(id);
+        int gas = ListButtons.index(GAS, id);
         if (id == TOGGLE) {
             miner.setOn(!miner.isOn());
         } else if (id >= TARGET_DOWN_100 && id < TARGET_DEFAULT) {

@@ -1,6 +1,8 @@
 package io.github.west3436.zas.atmos.particle;
 
 import io.github.west3436.ss13.device.DeviceTicks;
+import java.util.List;
+import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -32,15 +34,22 @@ public final class GasJets {
     /** How far from a pipe's middle its open end's mouth is, in blocks: the mouth's lip, at the block's face. */
     public static final double PIPE_MOUTH = 0.5;
 
+    /** The most jets of leaking tanks and pipes a player is sent in a second. */
+    static final int LEAKS_PER_SECOND = 5;
+
+    /** The most jets of open ends a player is sent in a second. They can't crowd out a leak. */
+    static final int ENDS_PER_SECOND = 15;
+
     /**
      * The most flowing jets a player is sent in a second: about 1.2 KiB/s of 60-byte packets at most,
      * however large the station. That counts towards DATA-006's 2 KiB/s, which all atmos sync shares.
      */
-    static final int FLOWING_PER_SECOND = 20;
+    static final int FLOWING_PER_SECOND = LEAKS_PER_SECOND + ENDS_PER_SECOND;
 
     private static final Vec3 UP = new Vec3(0, 1, 0);
 
-    private static final SendLimiter FLOWING = new SendLimiter(FLOWING_PER_SECOND, DeviceTicks.PERIOD);
+    private static final SendLimiter LEAKS = new SendLimiter(LEAKS_PER_SECOND, DeviceTicks.PERIOD);
+    private static final SendLimiter ENDS = new SendLimiter(ENDS_PER_SECOND, DeviceTicks.PERIOD);
 
     /** For GameTests: sees every jet the server sends, whoever is near; null sees none. */
     private static volatile Consumer<GasJet> hook;
@@ -169,11 +178,21 @@ public final class GasJets {
                     && !(player instanceof FakePlayer)
                     && player.connection != null
                     && player.connection.hasChannel(GasJet.TYPE)
-                    && (!jet.kind().flowing()
-                            || FLOWING.allow(player.getUUID(), level.getServer().getTickCount()))) {
+                    && allowed(jet, player.getUUID(), level.getServer().getTickCount())) {
                 player.connection.send(jet);
             }
         }
+    }
+
+    /** Whether a player's share of flowing jets has room for one now, counting it if so. */
+    static boolean allowed(GasJet jet, UUID player, long now) {
+        if (!jet.kind().flowing()) {
+            return true;
+        }
+        // A leak keeps the way it chose as it began, while its tank can move. An end stays where it is.
+        return jet.kind() == GasJetKind.LEAK
+                ? LEAKS.allow(player, new Vec3(jet.dx(), jet.dy(), jet.dz()), now)
+                : ENDS.allow(player, List.of(jet.x(), jet.y(), jet.z(), jet.dx(), jet.dy(), jet.dz()), now);
     }
 
     /**

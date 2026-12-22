@@ -418,7 +418,18 @@ public final class DimensionPipeline {
      * @return its sequence number
      */
     public long beginRelocation(long ticket, Relocation.Box box, int maxCells) {
-        return enqueue(new Relocation.Begin(nextSeq++, ticket, box, maxCells));
+        return beginRelocation(ticket, box, null, maxCells);
+    }
+
+    /**
+     * Queues the start of a move that takes only some of the box's blocks: of the zones wholly inside
+     * {@code box}, those that belong to {@code moving} are suspended ({@link Relocation.Begin}).
+     *
+     * @param moving the blocks that move, or null for all of the box
+     * @return its sequence number
+     */
+    public long beginRelocation(long ticket, Relocation.Box box, Relocation.Blocks moving, int maxCells) {
+        return enqueue(new Relocation.Begin(nextSeq++, ticket, box, moving, maxCells));
     }
 
     /**
@@ -624,12 +635,15 @@ public final class DimensionPipeline {
         boolean prefetching = true;
         for (GasOp op : ops) {
             long target = SectionKeys.sectionOfBlockKey(op.block());
-            if (!op.triggersZone() || mirrors(target) || keys.contains(target)) {
+            if (mirrors(target) || keys.contains(target)) {
                 continue;
             }
             if (!world.isLoaded(SectionKeys.chunkOf(target))) {
                 unavailable.add(target);
                 continue;
+            }
+            if (!op.triggersZone()) {
+                continue; // it needs no classification, only to be told of an unloaded chunk (GEO-024)
             }
             keys.add(target);
             if (prefetching && overBudget.getAsBoolean()) {
@@ -923,13 +937,11 @@ public final class DimensionPipeline {
                 it.remove();
             }
         }
-        for (long b : heldBlocks) {
-            changed.add(SectionKeys.chunkOfBlockKey(b));
-        }
-        heldBlocks = result.heldBlocks();
-        for (long b : heldBlocks) {
-            changed.add(SectionKeys.chunkOfBlockKey(b));
-        }
+        // Only the chunks where a change came to be held or stopped being: the rest saved the same.
+        long[] nowHeld = result.heldBlocks();
+        addChunksOfNew(changed, heldBlocks, nowHeld);
+        addChunksOfNew(changed, nowHeld, heldBlocks);
+        heldBlocks = nowHeld;
         nextZoneId = result.nextZoneId();
         hotspots = burning;
         published = snapshot;
@@ -975,6 +987,15 @@ public final class DimensionPipeline {
             }
         }
         return out;
+    }
+
+    /** The chunks of the blocks in {@code now} that aren't in {@code before}, both ascending. */
+    private static void addChunksOfNew(Set<Long> out, long[] before, long[] now) {
+        for (long block : now) {
+            if (Arrays.binarySearch(before, block) < 0) {
+                out.add(SectionKeys.chunkOfBlockKey(block));
+            }
+        }
     }
 
     private static void addAll(Set<Long> out, long[] values) {

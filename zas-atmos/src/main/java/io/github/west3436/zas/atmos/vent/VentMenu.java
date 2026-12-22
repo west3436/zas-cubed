@@ -39,7 +39,7 @@ public class VentMenu extends AbstractContainerMenu implements LabelledMenu {
     /**
      * The synced values: mode, bounds (kPa, rounded), power, and control: 0 if no controller
      * controls the vent, 1 if one at the synced position does, 2 if one at an unknown position
-     * does. Menu data syncs as shorts, so x and z are sent in two halves.
+     * does.
      */
     public static final int DATA_MODE = 0;
 
@@ -47,21 +47,19 @@ public class VentMenu extends AbstractContainerMenu implements LabelledMenu {
     public static final int DATA_INTERNAL = 2;
     public static final int DATA_POWERED = 3;
     public static final int DATA_CONTROLLED = 4;
-    public static final int DATA_X_LOW = 5;
-    public static final int DATA_X_HIGH = 6;
-    public static final int DATA_Y = 7;
-    public static final int DATA_Z_LOW = 8;
-    public static final int DATA_Z_HIGH = 9;
-    /** The network's pressure, kPa, rounded and capped at 32,767. */
-    public static final int DATA_NETWORK = 10;
+    public static final int DATA_X = 5;
+    public static final int DATA_Y = 6;
+    public static final int DATA_Z = 7;
+    /** The network's pressure, kPa, rounded. */
+    public static final int DATA_NETWORK = 8;
     /** The {@link VentStatus}'s ordinal. */
-    public static final int DATA_STATUS = 11;
+    public static final int DATA_STATUS = 9;
     /** Its {@linkplain RedstoneControl#data() redstone setting and signal} (CONT-170). */
-    public static final int DATA_REDSTONE = 12;
-    /** The heat its heater added at its last step, W, rounded and capped at 32,767 (CONT-166). */
-    public static final int DATA_HEAT = 13;
+    public static final int DATA_REDSTONE = 10;
+    /** The heat its heater added at its last step, W, rounded (CONT-166). */
+    public static final int DATA_HEAT = 11;
 
-    public static final int DATA_COUNT = 14;
+    public static final int DATA_COUNT = 12;
 
     private static final double[] STEPS = {-100, -10, 10, 100};
 
@@ -110,14 +108,7 @@ public class VentMenu extends AbstractContainerMenu implements LabelledMenu {
         if (data.get(DATA_CONTROLLED) != 1) {
             return java.util.Optional.empty();
         }
-        return java.util.Optional.of(new BlockPos(
-                join(data.get(DATA_X_LOW), data.get(DATA_X_HIGH)),
-                (short) data.get(DATA_Y),
-                join(data.get(DATA_Z_LOW), data.get(DATA_Z_HIGH))));
-    }
-
-    private static int join(int low, int high) {
-        return (high << 16) | (low & 0xFFFF);
+        return java.util.Optional.of(new BlockPos(data.get(DATA_X), data.get(DATA_Y), data.get(DATA_Z)));
     }
 
     /** Its redstone setting and signal, as synced. */

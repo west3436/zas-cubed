@@ -47,6 +47,8 @@ import java.util.regex.Pattern;
  *       by what the other categories record. A share with no cells left, whose gas is dropped by design,
  *       is taken off. So is the difference the limit on DATA-008 makes, for the zones it happens to and
  *       only when it happens: {@link #noteDivisions}.
+ *   <li><b>The heat phase's caches.</b> Every {@link #HEAT_CHECK} ticks they must equal the same found
+ *       afresh: {@link HeatCaches}.
  * </ul>
  *
  * <p>Save/load cycles are clean stops: what a crash restores (#304) isn't tested. Gas added at a paused
@@ -62,6 +64,9 @@ final class IntegrityFuzz {
 
     /** How many operations apart the world settles and is audited. */
     static final int CHECKPOINT = 1_000;
+
+    /** How many atmos ticks apart the heat phase's caches are checked. */
+    private static final int HEAT_CHECK = 8;
 
     private static final int GRID = 3;
     private static final int SIZE = GRID * 16;
@@ -650,6 +655,9 @@ final class IntegrityFuzz {
         delivered.clear();
         book(a);
         digest = digest * 31 + sim.engine.stateHash();
+        if (stats.ticks % HEAT_CHECK == 0) {
+            HeatCaches.assertFresh(sim, "tick " + stats.ticks);
+        }
     }
 
     private void book(DimensionPipeline.Applied a) {

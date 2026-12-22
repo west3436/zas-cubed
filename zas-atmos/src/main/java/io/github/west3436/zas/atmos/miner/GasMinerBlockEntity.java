@@ -17,12 +17,14 @@ import io.github.west3436.zas.atmos.ZasAtmosMod;
 import io.github.west3436.zas.atmos.config.AtmosServerConfig;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
 import io.github.west3436.zas.atmos.device.CellWatch;
+import io.github.west3436.zas.atmos.device.MenuData;
 import io.github.west3436.zas.atmos.device.ZonePort;
 import io.github.west3436.zas.atmos.pipe.PipeBlockEntity;
 import io.github.west3436.zas.atmos.registry.AtmosBlockEntities;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -114,10 +116,9 @@ public class GasMinerBlockEntity extends AtmosDevice implements MenuProvider, Re
             return switch (index) {
                 case GasMinerMenu.DATA_ON -> on ? 1 : 0;
                 case GasMinerMenu.DATA_GAS -> offered.indexOf(gas);
-                case GasMinerMenu.DATA_TARGET -> (int) Math.min(Short.MAX_VALUE, Math.round(target));
-                case GasMinerMenu.DATA_TEMPERATURE -> (int) Math.round(temperature * 10);
-                case GasMinerMenu.DATA_ROOM ->
-                    Double.isNaN(room) ? GasMinerMenu.NO_ROOM : (int) Math.min(Short.MAX_VALUE, Math.round(room));
+                case GasMinerMenu.DATA_TARGET -> MenuData.whole(target);
+                case GasMinerMenu.DATA_TEMPERATURE -> MenuData.tenths(temperature);
+                case GasMinerMenu.DATA_ROOM -> Double.isNaN(room) ? GasMinerMenu.NO_ROOM : MenuData.whole(room);
                 case GasMinerMenu.DATA_STATUS -> status.ordinal();
                 case GasMinerMenu.DATA_REDSTONE -> redstone.data();
                 default -> 0;
@@ -138,6 +139,17 @@ public class GasMinerBlockEntity extends AtmosDevice implements MenuProvider, Re
     }
 
     // ---- Its settings -----------------------------------------------------------------------
+
+    /**
+     * Whether a player may change a miner's settings: in creative or an operator, as a miner is a
+     * creative block, or anyone if {@code [gas_miner] anyone_can_change} says so. Its window asks it
+     * on the client, and the server asks it again.
+     */
+    public static boolean mayChange(Player player) {
+        return player.isCreative()
+                || player.hasPermissions(Commands.LEVEL_GAMEMASTERS)
+                || AtmosServerConfig.get(AtmosServerConfig.GAS_MINER_ANYONE_CAN_CHANGE);
+    }
 
     /** The highest target a miner takes, kPa: {@code [gas_miner] max_target}. */
     public static double maxTarget() {

@@ -15,6 +15,7 @@ import io.github.west3436.zas.api.gas.GasTag;
 import io.github.west3436.zas.api.gas.StandardAir;
 import io.github.west3436.zas.api.life.Breathability;
 import io.github.west3436.zas.api.life.Breathing;
+import io.github.west3436.zas.api.life.ComfortBand;
 import io.github.west3436.zas.api.life.ExtraSlotVisitor;
 import io.github.west3436.zas.api.mutation.HeatResult;
 import io.github.west3436.zas.api.mutation.MutationOutcome;
@@ -30,6 +31,7 @@ import io.github.west3436.zas.change.ChangeTracker;
 import io.github.west3436.zas.config.AtmospherePreset;
 import io.github.west3436.zas.config.BreathingConfig;
 import io.github.west3436.zas.config.FireConfig;
+import io.github.west3436.zas.config.HazardConfig;
 import io.github.west3436.zas.config.PresetOptions;
 import io.github.west3436.zas.config.ZasServerConfig;
 import io.github.west3436.zas.engine.Ambient;
@@ -551,6 +553,12 @@ public final class ZasApiProviderImpl implements ZasApiProvider {
     @Override
     public double oxygenMinimum() {
         return BreathingConfig.oxygenMinimum();
+    }
+
+    /** The server's configured comfort band (LIFE-011), which its config sync gives clients. */
+    @Override
+    public ComfortBand comfortBand() {
+        return new ComfortBand(HazardConfig.comfortMin(), HazardConfig.comfortMax());
     }
 
     /**

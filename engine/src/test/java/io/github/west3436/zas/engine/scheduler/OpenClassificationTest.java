@@ -289,6 +289,33 @@ class OpenClassificationTest {
         assertTrue(fills.size() > 1, "a new fill");
     }
 
+    /**
+     * A zone vents down a tunnel, whose way out then closes, leaving only an unloaded chunk far beyond the
+     * sections any zone is near. The region is tried again only once that chunk loads (GEO-023, GEO-024).
+     */
+    @Test
+    void geo_023_a_region_in_doubt_waits_for_a_chunk_far_from_any_zone() {
+        Sim sim = sim();
+        sim.world.room(0, 64, 0, 2, 66, 2);
+        sim.world.room(4, 64, 1, 70, 64, 1).set(40, 65, 1, TestWorld.AIR);
+        long far = SectionKeys.chunk(4, 0);
+        sim.unload(far);
+        sim.add(1, 65, 1, 1e5, 0);
+        sim.steps(3);
+        sim.world.set(3, 64, 1, TestWorld.AIR);
+        sim.steps(20);
+        assertTrue(sim.zoneAt(1, 65, 1).breached(), "the tunnel isn't a way out");
+        sim.world.set(40, 65, 1, TestWorld.SOLID);
+        sim.steps(20);
+        fills.clear();
+        sim.steps(20);
+        assertEquals(List.of(), fills, "fills while the chunk is away");
+        assertFalse(sim.zoneAt(1, 65, 1).paused(), "it goes on as it was");
+        sim.load(far, null);
+        sim.steps(10);
+        assertEquals(27 + 1 + 67, sim.zoneAt(1, 65, 1).cellCount(), "the tunnel joined");
+    }
+
     @Test
     void geo_027_open_cells_follow_their_sections() {
         OpenCells open = new OpenCells();

@@ -65,7 +65,8 @@ import org.jetbrains.annotations.Nullable;
  *   <li>Keeps its zone pinned: it pins the zone at its own cell when it loads, and again whenever
  *       that cell has no zone or a zone it hasn't pinned, so a room sealed after it was placed
  *       forms its zone then (CONT-110). It unpins when removed.
- *   <li>Pays its own draw; without it, it is unpowered and does nothing else.
+ *   <li>Pays its own draw; without it, it is unpowered and does nothing else. Its danger level falls
+ *       as it would in good air, so a missed payment or two doesn't end an alarm.
  *   <li>Rates its zone's air (CONT-040) and updates its danger level (CONT-046). A breach is danger
  *       2 at once ({@link BreachAlarm}, CONT-043), and so is a triggered fire alarm it covers
  *       ({@link FireAlarmBlockEntity}, CONT-044).
@@ -73,7 +74,8 @@ import org.jetbrains.annotations.Nullable;
  *       (CONT-064, CONT-068) and commands its vents and scrubbers for its mode (CONT-041). It is a
  *       power provider under SS13 Framework's contract at {@link PowerProvider#BACKUP}: a part that
  *       a provider of higher precedence also claims, such as an APC or an airlock controller, is
- *       powered by that one, and the controller still orders it. With a
+ *       powered by that one, and the controller still orders it. Of several area air controllers
+ *       that cover a part, one runs it: the one that holds its claim ({@link #runs}). With a
  *       target temperature, its thermostat orders the heaters of the vents in its zone, or the air
  *       conditioners of its scrubbers there, from what is left once they are paid, and pays for
  *       that heat ({@link Thermostat}, CONT-165).
@@ -89,8 +91,8 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
      * A part the controller covers, as the GUI lists it (CONT-049).
      *
      * @param powered whether it has power this step, from the controller or from another provider
-     * @param byAnother whether another provider, of higher precedence, powers it, such as an APC or an
-     *     airlock controller: the controller only orders it
+     * @param byAnother whether another provider powers it: an APC, the controller only ordering it, or
+     *     an airlock controller or another area air controller, which orders it too
      * @param label what a player called it, or the empty string
      */
     public record Part(
@@ -103,7 +105,12 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
             String label) {}
 
     private final EnergyStore buffer = new EnergyStore(
-            () -> AtmosServerConfig.get(AtmosServerConfig.CONTROLLER_BUFFER), true, false, this::setChanged);
+            () -> (int) Math.min(
+                    Integer.MAX_VALUE,
+                    Math.max(AtmosServerConfig.get(AtmosServerConfig.CONTROLLER_BUFFER), this.needed)),
+            true,
+            false,
+            this::setChanged);
     private final DangerLevel danger = new DangerLevel();
     private final Set<BlockPos> links = new LinkedHashSet<>();
     private ControllerPreset preset = ControllerPreset.HUMAN;
@@ -114,6 +121,13 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
     private Thermostat.State thermostat = Thermostat.State.OFF;
     private boolean powered;
     private long demand;
+    /**
+     * The least its buffer has room for: what its last step would have cost with every part and all its
+     * heat paid for, so the next can be paid whatever its size, or what that step left if that's more,
+     * so no FE is lost when parts switch off.
+     */
+    private long needed;
+
     private ControllerStatus status = ControllerStatus.UNPOWERED;
 
     private CompletableFuture<PinResult> pending;
@@ -175,7 +189,7 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
 
     @Override
     protected void atmosTick(ServerLevel level) {
-        boolean wasAlarming = alarming();
+        boolean wasAlarming = hasReading() && alarming();
         pull(level);
         sample = Atmospheres.at(level, airPoint());
         keepPinned(level);
@@ -186,11 +200,18 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
         coverage();
         if (!powered) {
             demand = fullBill(own, covered);
-            danger.reset();
+            if (danger.level() > 0) {
+                danger.update(0);
+                setChanged();
+            }
             breachCheck.reset();
             breach = false;
             fire = false;
             thermostat = Double.isNaN(target) ? Thermostat.State.OFF : Thermostat.State.IDLE;
+            for (PoweredPart d : covered) {
+                d.power().release(this); // so another controller that covers it takes over at its next step
+            }
+            needed = Math.max(demand, buffer.getEnergyStored());
             parts = describe(covered, null);
             setStatus(level, ControllerStatus.UNPOWERED);
             return;
@@ -229,6 +250,9 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
         VentOrder vent = mode.vent(preset).from(getBlockPos());
         ScrubberOrder scrubber = mode.scrubber(preset).from(getBlockPos());
         for (PoweredPart d : covered) {
+            if (!runs(level, d)) {
+                continue;
+            }
             if (d instanceof VentControl v) {
                 v.ventOrder(vent);
             }
@@ -237,13 +261,38 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
             }
         }
         List<PowerFeed.Outcome> fed = feed(covered, own);
-        demand += thermostat(level, covered);
+        Heat heat = thermostat(level, covered);
+        needed = Math.max(demand + heat.wanted(), buffer.getEnergyStored());
+        demand += heat.spent();
         parts = describe(covered, fed);
         setStatus(level, ControllerStatus.of(danger.level()));
         if (!wasAlarming && alarming()) {
             // The firelocks it covers close now, not at their own steps up to an atmos tick later.
             FirelockLogic.alarmRaised(level, this);
         }
+    }
+
+    /**
+     * Claims a part, and says whether this controller is the one to order it. Of the area air
+     * controllers that cover a part, the one that holds its claim runs it, and the others leave it
+     * alone until that one goes, unloads, loses power or no longer covers it. Where a provider that
+     * isn't an area air controller holds the claim, as an APC does, the controller whose orders the
+     * part follows goes on ordering it.
+     */
+    private boolean runs(ServerLevel level, PoweredPart d) {
+        if (d.power().claim(this)) {
+            return true;
+        }
+        if (d.power().claimant() instanceof AreaAirControllerBlockEntity) {
+            return false;
+        }
+        Optional<BlockPos> orderedBy = d instanceof VentControl v
+                ? v.controller()
+                : d instanceof ScrubberControl s ? s.controller() : Optional.empty();
+        return orderedBy.isEmpty()
+                || orderedBy.get().equals(getBlockPos())
+                || !(LoadedBlocks.entity(level, orderedBy.get()) instanceof AreaAirControllerBlockEntity other
+                        && other.powered());
     }
 
     /** Whether its zone has an edge to the ambient, as of the last atmos tick. */
@@ -396,9 +445,17 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
         return false;
     }
 
-    /** Whether it is powered and at danger 2, so the firelocks it covers close (CONT-043). */
+    /**
+     * Whether it is at danger 2, so the firelocks it covers close (CONT-043). Without power it stays so
+     * for {@link DangerLevel#FALL_READINGS} atmos ticks.
+     */
     public boolean alarming() {
-        return powered && danger.level() >= 2;
+        return danger.level() >= 2;
+    }
+
+    /** Whether it could read its air at its last step, so what it says of its alarm is so; false until one. */
+    public boolean hasReading() {
+        return sample != null && sample.state() != AtmosphereState.UNRESOLVED;
     }
 
     /**
@@ -424,6 +481,16 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
     }
 
     /**
+     * The FE of a thermostat's step.
+     *
+     * @param spent what it paid for the heat it ordered
+     * @param wanted what it would have paid with FE to spare
+     */
+    private record Heat(long spent, long wanted) {
+        static final Heat NONE = new Heat(0, 0);
+    }
+
+    /**
      * The thermostat's step (CONT-165 to CONT-167), after the parts are paid for: reads its zone's
      * temperature, decides whether to heat or cool, and orders the coils of the vents or scrubbers in
      * its zone that would move heat an even share of what brings the zone to the target, paying each
@@ -433,15 +500,15 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
      * it, and only those in its zone: parts linked from another room don't, the reading being of this
      * zone. A coil still holding an order, not yet moved, isn't ordered again.
      *
-     * @return the FE it spent
+     * @return what it cost, and what it would have
      */
-    private long thermostat(ServerLevel level, List<PoweredPart> covered) {
+    private Heat thermostat(ServerLevel level, List<PoweredPart> covered) {
         double temperature = sample.state() == AtmosphereState.ZONED ? sample.temperature() : Double.NaN;
         thermostat = Thermostat.next(
                 thermostat, temperature, target, AtmosServerConfig.get(AtmosServerConfig.THERMOSTAT_BAND));
         Optional<ZoneId> zone = sample.zone();
         if ((thermostat != Thermostat.State.HEATING && thermostat != Thermostat.State.COOLING) || zone.isEmpty()) {
-            return 0;
+            return Heat.NONE;
         }
         ThermoCoil.Kind kind = thermostat == Thermostat.State.HEATING ? ThermoCoil.Kind.HEATS : ThermoCoil.Kind.COOLS;
         List<ThermoCoil> coils = new ArrayList<>();
@@ -465,7 +532,15 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
             }
         }
         if (coils.isEmpty() || need <= 0) {
-            return 0;
+            return Heat.NONE;
+        }
+        long wanted = 0;
+        double rest = need;
+        for (int i = 0; i < coils.size(); i++) {
+            ThermoCoil coil = coils.get(i);
+            coil.order(Thermostat.share(rest, coils.size() - i, coil.mostPerStep()));
+            wanted += (long) coil.draw() * DeviceTicks.PERIOD;
+            rest -= coil.ordered();
         }
         long spent = 0;
         for (int i = 0; i < coils.size(); i++) {
@@ -483,7 +558,7 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
             spent += cost;
             need -= coil.ordered();
         }
-        return spent;
+        return new Heat(spent, wanted);
     }
 
     /**
@@ -502,8 +577,8 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
     }
 
     /**
-     * The parts as the GUI lists them. A part another provider holds is "powered by another", and
-     * has power while that one powers it.
+     * The parts as the GUI lists them. A part another provider holds, another area air controller
+     * included, is "powered by another", and has power while that one powers it.
      *
      * @param fed what became of each part at this step, or null if the controller powered none
      */
@@ -514,7 +589,8 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
             BlockEntity be = (BlockEntity) covered.get(i);
             ServerLevel level = (ServerLevel) be.getLevel();
             boolean in = zone.isPresent() && level != null && ZoneIndex.inZone(level, covered.get(i), zone.get());
-            boolean byAnother = heldByAnother(covered.get(i));
+            PowerProvider holder = covered.get(i).power().claimant();
+            boolean byAnother = holder != null && holder != this;
             boolean powered = byAnother
                     ? covered.get(i).power().isPowered()
                     : fed != null && fed.get(i).powered();
@@ -647,8 +723,9 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
     /**
      * What a step costs, as of its last: its own draw and that of every part it covered, at what each
      * drew then, whether or not it could pay and whether or not another controller paid for some,
-     * leaving out those a provider of higher precedence holds (CONT-120). A central controller tops its buffer up to this, so a part whose next charge comes
-     * due finds it there. 0 before its first step.
+     * leaving out those a provider of higher precedence holds (CONT-120). A central controller tops
+     * its buffer up to this, so a part whose next charge comes due finds it there. 0 before its first
+     * step.
      */
     public long demand() {
         return demand;
@@ -716,6 +793,7 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
+        needed = tag.getInt("Energy"); // until its first step, so what it held above the config's size fits
         buffer.set(tag.getInt("Energy"));
         mode = ControllerMode.byKey(tag.getString("Mode"));
         preset = tag.contains("Preset") ? ControllerPreset.load(tag.getCompound("Preset")) : ControllerPreset.HUMAN;

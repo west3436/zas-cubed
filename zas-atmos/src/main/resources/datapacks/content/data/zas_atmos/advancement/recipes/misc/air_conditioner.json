@@ -1,0 +1,58 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "zas_atmos:air_conditioner"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:cable_coil"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:circuit_board"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:console_screen"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:machine_frame"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:micro_laser"
+    }
+  ],
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_machine_frame": {
+      "conditions": {
+        "items": [
+          {
+            "items": "ss13_framework:machine_frame"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "zas_atmos:air_conditioner"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_machine_frame"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "zas_atmos:air_conditioner"
+    ]
+  }
+}

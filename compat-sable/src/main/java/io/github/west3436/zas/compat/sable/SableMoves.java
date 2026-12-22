@@ -8,10 +8,14 @@ import io.github.west3436.zas.api.relocation.RelocationOutcome;
 import io.github.west3436.zas.api.relocation.RelocationResult;
 import io.github.west3436.zas.api.relocation.RelocationTicket;
 import io.github.west3436.zas.api.relocation.Relocations;
+import io.github.west3436.zas.engine.scheduler.Relocation;
+import io.github.west3436.zas.simulation.AtmosService;
+import io.github.west3436.zas.simulation.Relocator;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.LongStream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
@@ -24,10 +28,13 @@ import org.slf4j.Logger;
  * Rooms carried along when Sable moves blocks (COMPAT-100): into a sub-level's plot when it is
  * assembled, from plot to plot when one splits, and back into the world when it is taken apart.
  *
- * <p>Each move goes through ZAS³'s relocation API (API-065): begun with the box of the blocks
- * before the first one changes, completed with where Sable puts them once the last is in place, so
- * every room wholly inside the box arrives with its gas, its temperature and its pins, and nothing
- * breaches or vents on the way. The destination is read off Sable's own transform: where it puts
+ * <p>Each move goes through ZAS³'s relocation API (API-065): begun with the blocks before the first
+ * one changes, completed with where Sable puts them once the last is in place, so every room the
+ * blocks close in arrives with its gas, its temperature and its pins, and nothing breaches or vents
+ * on the way. Sable moves some of the blocks in the box around them, not all, so the begin names them:
+ * a room that isn't the structure's stays where it is, whatever state it is in. The public begin
+ * takes only a box, so this one is {@link Relocator}'s. The destination is read off Sable's own
+ * transform: where it puts
  * the first block, and how it turns the blocks next to it. A move that isn't a quarter turn about the
  * vertical, which Sable never makes, carries nothing, and the rooms react to the blocks leaving as to
  * any change.
@@ -60,13 +67,14 @@ public final class SableMoves {
             SubLevelAssemblyHelper.AssemblyTransform transform,
             Iterable<BlockPos> blocks,
             Runnable move) {
-        BoundingBox box = level.getServer().isSameThread() ? boxOf(blocks) : null;
+        AtmosService service = level.getServer().isSameThread() ? AtmosService.current() : null;
+        BoundingBox box = service == null ? null : boxOf(blocks);
         Destination destination = box == null ? null : destination(transform, box);
         if (destination == null) {
             move.run();
             return;
         }
-        RelocationTicket ticket = Relocations.begin(level, box, MOVER);
+        RelocationTicket ticket = service.relocator().begin(level, box, positions(blocks), null, MOVER);
         try {
             move.run();
         } catch (RuntimeException | Error e) {
@@ -117,6 +125,15 @@ public final class SableMoves {
             }
         }
         return waiting.isEmpty() ? null : CompletableFuture.allOf(waiting.toArray(CompletableFuture[]::new));
+    }
+
+    /** Some blocks as the relocation begin takes them. */
+    private static Relocation.Blocks positions(Iterable<BlockPos> blocks) {
+        LongStream.Builder positions = LongStream.builder();
+        for (BlockPos p : blocks) {
+            positions.add(p.asLong());
+        }
+        return new Relocation.Blocks(positions.build().toArray());
     }
 
     /** The box around some blocks, or null for none. */

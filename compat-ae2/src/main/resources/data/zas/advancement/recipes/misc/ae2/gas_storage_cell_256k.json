@@ -1,0 +1,38 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "zas:gas_cell_housing"
+    }
+  ],
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_cell_component_256k": {
+      "conditions": {
+        "items": [
+          {
+            "items": "ae2:cell_component_256k"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "zas:ae2/gas_storage_cell_256k"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_cell_component_256k"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "zas:ae2/gas_storage_cell_256k"
+    ]
+  }
+}

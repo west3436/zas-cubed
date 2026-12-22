@@ -3,7 +3,8 @@ package io.github.west3436.zas.atmos.controller;
 /**
  * A controller's danger level with its hysteresis (CONT-046): it rises to a reading's level at
  * once, and falls only after {@link #FALL_READINGS} readings in a row below it, 10 s at one reading
- * per atmos tick. It then falls to the highest of those readings.
+ * per atmos tick. It then falls to the highest of those readings. An atmos tick without power counts
+ * as a reading of 0.
  */
 public final class DangerLevel {
     /** Readings in a row below the level before it falls: 10, one per second. */
@@ -39,13 +40,6 @@ public final class DangerLevel {
             highestLower = 0;
         }
         return level;
-    }
-
-    /** Drops straight to 0, as when the controller loses power. */
-    public void reset() {
-        level = 0;
-        lower = 0;
-        highestLower = 0;
     }
 
     /** The readings in a row below the level so far. */

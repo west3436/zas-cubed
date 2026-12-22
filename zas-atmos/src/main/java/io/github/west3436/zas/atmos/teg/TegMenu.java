@@ -14,8 +14,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * A TEG core's window (CONT-159): its switch and state, each stream's temperatures in and out and its
  * two networks' pressures, what it makes and what it has stored, and its redstone setting (CONT-170).
- * The client sends only the switch and the redstone setting's buttons. Menu data syncs as shorts, so
- * the store's FE comes in two halves.
+ * The client sends only the switch and the redstone setting's buttons.
  */
 public class TegMenu extends AbstractContainerMenu {
     /** Switches it on or off. */
@@ -24,16 +23,17 @@ public class TegMenu extends AbstractContainerMenu {
     public static final int DATA_ON = 0;
     public static final int DATA_STATUS = 1;
 
-    /** What it makes, FE/t, rounded and capped at 32,767. */
+    /** What it makes, FE/t, rounded. */
     public static final int DATA_POWER = 2;
 
-    public static final int DATA_STORED_HIGH = 3;
-    public static final int DATA_STORED_LOW = 4;
-    public static final int DATA_CAPACITY_HIGH = 5;
-    public static final int DATA_CAPACITY_LOW = 6;
+    /** Its stored FE. */
+    public static final int DATA_STORED = 3;
+
+    /** Its store's size, FE. */
+    public static final int DATA_CAPACITY = 4;
 
     /** Hot in, hot out, cold in, cold out, K, rounded. */
-    public static final int DATA_TEMPERATURE = 7;
+    public static final int DATA_TEMPERATURE = 5;
 
     /** Hot inlet, hot outlet, cold inlet, cold outlet networks, kPa, rounded. */
     public static final int DATA_PRESSURE = DATA_TEMPERATURE + 4;
@@ -64,11 +64,6 @@ public class TegMenu extends AbstractContainerMenu {
         addDataSlots(data);
     }
 
-    /** A value as a short carries it: clamped. */
-    static int shortOf(long value) {
-        return (int) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, value));
-    }
-
     /** A synced value, by its {@code DATA_} index. */
     public int value(int index) {
         return data.get(index);
@@ -89,16 +84,12 @@ public class TegMenu extends AbstractContainerMenu {
 
     /** Its stored FE. */
     public int energy() {
-        return join(DATA_STORED_HIGH);
+        return data.get(DATA_STORED);
     }
 
     /** Its store's size, FE. */
     public int capacity() {
-        return join(DATA_CAPACITY_HIGH);
-    }
-
-    private int join(int high) {
-        return ((data.get(high) & 0xFFFF) << 16) | (data.get(high + 1) & 0xFFFF);
+        return data.get(DATA_CAPACITY);
     }
 
     /** Its redstone setting and signal, as synced: read with {@link RedstoneControl#mode(int)} and the rest. */

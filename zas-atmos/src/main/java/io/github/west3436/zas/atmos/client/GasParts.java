@@ -25,7 +25,7 @@ public final class GasParts {
      * so a gas is the same colour in a Mekanism tank and in our windows. Those the NuclearCraft
      * adapter adds have NuclearCraft's fluid tints likewise.
      */
-    private static final Map<String, Integer> COLOURS = Map.ofEntries(
+    static final Map<String, Integer> COLOURS = Map.ofEntries(
             Map.entry("zas:oxygen", 0xFF2A79C8),
             Map.entry("zas:nitrogen", 0xFFD92626),
             Map.entry("zas:carbon_dioxide", 0xFF7A7A7A),

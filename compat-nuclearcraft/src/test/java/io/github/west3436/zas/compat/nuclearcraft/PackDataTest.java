@@ -199,14 +199,16 @@ class PackDataTest {
         assertEquals("fluid", high.get("temperature").getAsString());
         // NuclearCraft's own 383 K, so it arrives as before.
         assertEquals(383, high.get("min_temperature").getAsDouble(), 1e-9);
-        assertFalse(high.has("one_way") && high.get("one_way").getAsBoolean(), "high-pressure steam: one way");
+        // One way, or ten degrees of heat would turn plain steam into it.
+        assertTrue(high.has("one_way") && high.get("one_way").getAsBoolean(), "high-pressure steam: one way");
         for (String steam : List.of("exhaust_steam", "low_pressure_steam", "low_quality_steam")) {
             JsonObject mapping = mappings.get(steam);
             assertEquals("zas:water_vapor", mapping.get("gas").getAsString(), steam);
             assertEquals("fluid", mapping.get("temperature").getAsString(), steam);
-            assertEquals(373.15, mapping.get("min_temperature").getAsDouble(), 1e-9, steam);
-            // Only high-pressure steam is made of water vapour going back into a tank; the spent
-            // steams would otherwise tie with plain steam at the same temperature.
+            // As cold as NuclearCraft has it, so its vapour has to be heated before it is steam again:
+            // arriving at boiling, it went from the turbine to a pipe and back in for nothing.
+            assertFalse(mapping.has("min_temperature"), steam + ": raised to a temperature");
+            // Water vapour going back into a tank is plain steam.
             assertTrue(mapping.get("one_way").getAsBoolean(), steam + ": one way");
         }
         JsonObject hotHelium = mappings.get("hot_helium");

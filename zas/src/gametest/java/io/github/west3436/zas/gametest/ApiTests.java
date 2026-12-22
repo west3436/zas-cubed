@@ -13,6 +13,7 @@ import io.github.west3436.zas.api.life.BreathReason;
 import io.github.west3436.zas.api.life.BreathSource;
 import io.github.west3436.zas.api.life.Breathability;
 import io.github.west3436.zas.api.life.Breathing;
+import io.github.west3436.zas.api.life.ComfortBand;
 import io.github.west3436.zas.api.life.Hazard;
 import io.github.west3436.zas.api.life.Protection;
 import io.github.west3436.zas.api.mutation.GasMutations;
@@ -20,6 +21,7 @@ import io.github.west3436.zas.api.mutation.MutationOutcome;
 import io.github.west3436.zas.api.mutation.MutationResult;
 import io.github.west3436.zas.api.mutation.SourceId;
 import io.github.west3436.zas.config.BreathingConfig;
+import io.github.west3436.zas.config.HazardConfig;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -310,6 +312,23 @@ public final class ApiTests {
             h.assertValueEqual(Breathing.oxygenMinimum(), 10.0, "the configured minimum");
         } finally {
             BreathingConfig.OXYGEN_MINIMUM.set(before);
+        }
+        h.succeed();
+    }
+
+    /** The comfort band is the server's setting (LIFE-011), 220 to 360 K by default. */
+    @GameTest(template = "empty")
+    public static void life_011_the_comfort_band_follows_the_config(GameTestHelper h) {
+        h.assertValueEqual(ComfortBand.current(), new ComfortBand(220, 360), "the default band");
+        double min = HazardConfig.COMFORT_MIN.get();
+        double max = HazardConfig.COMFORT_MAX.get();
+        try {
+            HazardConfig.COMFORT_MIN.set(200.0);
+            HazardConfig.COMFORT_MAX.set(400.0);
+            h.assertValueEqual(ComfortBand.current(), new ComfortBand(200, 400), "the configured band");
+        } finally {
+            HazardConfig.COMFORT_MIN.set(min);
+            HazardConfig.COMFORT_MAX.set(max);
         }
         h.succeed();
     }

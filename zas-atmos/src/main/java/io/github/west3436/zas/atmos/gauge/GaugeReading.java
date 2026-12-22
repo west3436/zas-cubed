@@ -19,7 +19,7 @@ import org.jetbrains.annotations.Nullable;
  * <ul>
  *   <li><b>Pressure</b>, on the analyzer's bands for what the gauge is on: green to half the limit,
  *       amber to the limit, red to the top. On a pipe or a device that is a pipe network's burst
- *       pressure, 100 atm, with the top at 125 atm; on a canister or a large gas tank, its rating,
+ *       pressure, 100 atm unless the server sets another, with the top a quarter over it; on a canister or a large gas tank, its rating,
  *       9,120 kPa, with the top where it explodes, 13,680 kPa. Each band takes the same part of the
  *       arc on both, so the dial face is one.
  *   <li><b>Temperature</b>, 0 to 1,000 K, its arc in a heat exchanger's colours.
@@ -47,10 +47,15 @@ public enum GaugeReading implements StringRepresentable {
     /** Where each pressure band ends along the arc, 0 to 1: green, amber, red. */
     static final double[] PRESSURE_FACE = {0.4, 0.8, 1.0};
 
-    /** A pipe network's bands, kPa: half its burst pressure, the burst, and the top (CONT-108). */
-    static final double[] NETWORK_STOPS = {
-        PipeBurst.THRESHOLD_KPA / 2, PipeBurst.THRESHOLD_KPA, PipeBurst.THRESHOLD_KPA * 1.25
-    };
+    /**
+     * A pipe network's bands, kPa: half its burst pressure, the burst, and the top (CONT-108). They
+     * follow the server's burst pressure, and are the default's where it has turned bursting off
+     * (CONT-169).
+     */
+    public static double[] networkStops() {
+        double burst = PipeBurst.threshold() > 0 ? PipeBurst.threshold() : PipeBurst.THRESHOLD_KPA;
+        return new double[] {burst / 2, burst, burst * 1.25};
+    }
 
     /** A canister's or large tank's bands, kPa: half its rating, the rating, and where it explodes. */
     static final double[] VESSEL_STOPS = {
@@ -179,7 +184,7 @@ public enum GaugeReading implements StringRepresentable {
             return 0; // nothing, below nothing, or no number
         }
         double along = switch (this) {
-            case PRESSURE -> banded(value, vessel ? VESSEL_STOPS : NETWORK_STOPS);
+            case PRESSURE -> banded(value, vessel ? VESSEL_STOPS : networkStops());
             case TEMPERATURE -> value / TOP_KELVIN;
             default -> value;
         };

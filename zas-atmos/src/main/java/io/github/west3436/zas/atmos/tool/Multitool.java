@@ -5,6 +5,7 @@ import io.github.west3436.ss13.api.tool.Linkable;
 import io.github.west3436.ss13.tool.MultitoolItem;
 import io.github.west3436.zas.atmos.airlock.AirSensorBlockEntity;
 import io.github.west3436.zas.atmos.airlock.AirlockBlock;
+import io.github.west3436.zas.atmos.airlock.AirlockBlockEntity;
 import io.github.west3436.zas.atmos.airlock.AirlockControllerBlockEntity;
 import io.github.west3436.zas.atmos.controller.AreaAirControllerBlockEntity;
 import io.github.west3436.zas.atmos.controller.CentralControllerBlock;
@@ -58,8 +59,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>What the multitool says names a part or a controller by its label, if a player gave it one
  * ({@link Labels}), and by its position if not. A turbine controller and an airlock controller keep
- * their links' positions, as do a turbine and a compressor their controller's, so each follows a
- * mover that moves them ({@link Linkable#rebaseAll}, CONT-156).
+ * their links' positions, as do a turbine, a compressor and an airlock their controller's, so each
+ * follows a mover that moves them ({@link Linkable#rebaseAll}, CONT-156).
  */
 public final class Multitool {
     private Multitool() {}
@@ -231,6 +232,12 @@ public final class Multitool {
                                     : "item.zas_atmos.multitool.wants_sensor",
                             armed == null ? "" : slotName(armed));
                 }
+                case TAKEN -> {
+                    AtmosSounds.play(level, target, AtmosSounds.AIRLOCK_DENIED);
+                    BlockPos holder = AirlockControllerBlockEntity.holder(level, target);
+                    yield Component.translatable(
+                            "item.zas_atmos.multitool.airlock_taken", where(level, holder == null ? source : holder));
+                }
                 case NOT_LINKABLE -> refusal(level, source, target);
             };
         }
@@ -332,6 +339,14 @@ public final class Multitool {
         @Override
         public Optional<BlockPos> target(UseOnContext use) {
             return Optional.of(AirlockBlock.origin(stateOf(use), use.getClickedPos()));
+        }
+
+        /** Its origin keeps its airlock controller's position. */
+        @Override
+        public void rebase(ServerLevel level, BlockPos pos, UnaryOperator<@Nullable BlockPos> rebase) {
+            if (level.getBlockEntity(pos) instanceof AirlockBlockEntity airlock) {
+                airlock.rebase(rebase);
+            }
         }
     };
 

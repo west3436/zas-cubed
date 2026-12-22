@@ -1,0 +1,50 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:cable_coil"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:console_screen"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:electronics"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "zas_atmos:turbine_controller"
+    }
+  ],
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_electronics": {
+      "conditions": {
+        "items": [
+          {
+            "items": "ss13_framework:electronics"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "zas_atmos:turbine_controller"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_electronics"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "zas_atmos:turbine_controller"
+    ]
+  }
+}

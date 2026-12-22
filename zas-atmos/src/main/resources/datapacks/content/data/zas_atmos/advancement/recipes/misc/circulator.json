@@ -1,0 +1,54 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:circuit_board"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "zas_atmos:circulator"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:machine_frame"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ss13_framework:micro_manipulator"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "zas_atmos:pipe"
+    }
+  ],
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_pipe": {
+      "conditions": {
+        "items": [
+          {
+            "items": "zas_atmos:pipe"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "zas_atmos:circulator"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_pipe"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "zas_atmos:circulator"
+    ]
+  }
+}

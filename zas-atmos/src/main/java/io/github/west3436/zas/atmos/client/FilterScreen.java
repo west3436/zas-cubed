@@ -61,7 +61,7 @@ final class FilterScreen extends InlineScreen<FilterMenu> {
                     Ui.ROW,
                     option.tag() ? option.name() : GasParts.label(option.id()),
                     menu.selected(index),
-                    () -> press(FilterMenu.OPTION + index));
+                    () -> press(FilterMenu.optionButton(index)));
         }
         ui.scrollbar(
                 x + w - 3,

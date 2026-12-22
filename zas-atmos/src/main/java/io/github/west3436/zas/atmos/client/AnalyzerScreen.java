@@ -7,9 +7,10 @@ import io.github.west3436.ss13.client.tgui.Ui.Face;
 import io.github.west3436.ss13.client.tgui.WalkingInput;
 import io.github.west3436.zas.api.atmosphere.AtmosphereState;
 import io.github.west3436.zas.api.gas.StandardAir;
+import io.github.west3436.zas.api.life.ComfortBand;
 import io.github.west3436.zas.atmos.analyzer.AnalyzerMenu;
 import io.github.west3436.zas.atmos.analyzer.AnalyzerSync;
-import io.github.west3436.zas.atmos.pipe.PipeBurst;
+import io.github.west3436.zas.atmos.gauge.GaugeReading;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -35,12 +36,9 @@ public class AnalyzerScreen extends TguiScreen<AnalyzerMenu> {
 
     private static final int[] AIR_COLOURS = {Ui.BAD_FILL, Ui.AVERAGE, Ui.GOOD, Ui.AVERAGE, Ui.BAD_FILL};
 
-    /** CLIENT-008's temperature levels, K: a danger outside 220–360, a warning below 240 or above 340. */
-    private static final double[] AIR_TEMPERATURES = {220, 240, 340, 360};
+    /** How far inside the comfort band CLIENT-008's temperature warnings start, K. */
+    private static final double TEMPERATURE_MARGIN = 20;
 
-    private static final double[] NETWORK_STOPS = {
-        PipeBurst.THRESHOLD_KPA / 2, PipeBurst.THRESHOLD_KPA, PipeBurst.THRESHOLD_KPA * 1.25
-    };
     private static final int[] CONTAINER_COLOURS = {Ui.GOOD, Ui.AVERAGE, Ui.BAD_FILL};
 
     /**
@@ -131,7 +129,9 @@ public class AnalyzerScreen extends TguiScreen<AnalyzerMenu> {
                 valueX,
                 row,
                 Ui.ROW,
-                unresolved ? Ui.DIM : s.kind().isAir() ? temperatureColour(temperature) : Ui.WHITE,
+                unresolved
+                        ? Ui.DIM
+                        : s.kind().isAir() ? temperatureColour(temperature, ComfortBand.current()) : Ui.WHITE,
                 Face.BODY);
         row += Ui.ROW + 3;
         GasParts.shares(ui, inner, row, w - 2 * Ui.PAD, x + 1, w - 2, s.gas(), unresolved ? Ui.DIM : Ui.WHITE);
@@ -165,7 +165,7 @@ public class AnalyzerScreen extends TguiScreen<AnalyzerMenu> {
     private static double[] stops(AnalyzerSync.Kind kind) {
         return switch (kind) {
             case HERE, POINT -> AIR_STOPS;
-            case NETWORK -> NETWORK_STOPS;
+            case NETWORK -> GaugeReading.networkStops();
             case CANISTER -> CanisterScreen.GAUGE_STOPS;
             case TANK -> TankScreen.GAUGE_STOPS;
             case STORE -> STORE_STOPS;
@@ -195,11 +195,12 @@ public class AnalyzerScreen extends TguiScreen<AnalyzerMenu> {
         return band == Ui.GOOD ? Ui.WHITE : band == Ui.AVERAGE ? Ui.AVERAGE : Ui.BAD;
     }
 
-    private static int temperatureColour(double kelvin) {
-        if (kelvin < AIR_TEMPERATURES[0] || kelvin > AIR_TEMPERATURES[3]) {
+    /** CLIENT-008's colour for an air temperature: a danger outside the server's comfort band, a warning near its ends. */
+    static int temperatureColour(double kelvin, ComfortBand comfort) {
+        if (kelvin < comfort.min() || kelvin > comfort.max()) {
             return Ui.BAD;
         }
-        if (kelvin < AIR_TEMPERATURES[1] || kelvin > AIR_TEMPERATURES[2]) {
+        if (kelvin < comfort.min() + TEMPERATURE_MARGIN || kelvin > comfort.max() - TEMPERATURE_MARGIN) {
             return Ui.AVERAGE;
         }
         return Ui.WHITE;

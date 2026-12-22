@@ -13,6 +13,7 @@ import io.github.west3436.zas.atmos.ZasAtmosMod;
 import io.github.west3436.zas.atmos.analyzer.AnalyzerSync.Kind;
 import io.github.west3436.zas.atmos.analyzer.AnalyzerTarget;
 import io.github.west3436.zas.atmos.canister.CanisterBlockEntity;
+import io.github.west3436.zas.atmos.config.AtmosServerConfig;
 import io.github.west3436.zas.atmos.failure.ContainerFailure;
 import io.github.west3436.zas.atmos.gas.GasStore;
 import io.github.west3436.zas.atmos.gauge.GaugeBlock;
@@ -310,6 +311,38 @@ public final class GaugeTests {
             h.assertValueEqual(gauge.needle(), 0, "the needle for a gas that isn't there");
         }
         a.clear(0, 0, 8, 6);
+        h.succeed();
+    }
+
+    /**
+     * A pipe's bands follow the server's burst pressure (CONT-169), so the red begins where the pipe
+     * bursts. With bursting off they are the default's.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void gauge_bands_follow_the_servers_burst_pressure(GameTestHelper h) {
+        Area a = new Area(h, 7321);
+        a.clear(0, 0, 6, 6);
+        ServerPlayer p = listener(a, 1, 1, 5).player();
+        a.place(2, 1, 2, GasDeviceTests.pipe());
+        a.tick();
+        GaugeBlockEntity gauge = fit(a, p, a.abs(2, 1, 2), Direction.UP);
+        GasStore gas = a.<PipeNodeEntity>entity(2, 1, 2).network().gas();
+        double before = AtmosServerConfig.PIPE_BURST_KPA.get();
+        try {
+            AtmosServerConfig.PIPE_BURST_KPA.set(2_000.0);
+            for (double[] at : new double[][] {{1_000, 0.4}, {2_000, 0.8}}) {
+                fillTo(gas, at[0], T);
+                show(gauge, GaugeReading.PRESSURE);
+                h.assertValueEqual(gauge.needle(), step(at[1]), "the needle at " + at[0] + " kPa of 2,000");
+            }
+            AtmosServerConfig.PIPE_BURST_KPA.set(0.0);
+            fillTo(gas, PipeBurst.THRESHOLD_KPA / 2, T);
+            show(gauge, GaugeReading.PRESSURE);
+            h.assertValueEqual(gauge.needle(), step(0.4), "the needle with bursting off");
+        } finally {
+            AtmosServerConfig.PIPE_BURST_KPA.set(before);
+        }
+        a.clear(0, 0, 6, 6);
         h.succeed();
     }
 

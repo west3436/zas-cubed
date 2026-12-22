@@ -32,8 +32,8 @@ neoForge {
             def ownOnly = providers.gradleProperty('gametests.ownOnly').getOrElse('false').toBoolean()
             systemProperty 'neoforge.enabledGameTestNamespaces', ownOnly ? 'zas_atmos' : 'zas,zas_atmos'
             // The same heap everywhere, so a local run can't hide what CI runs out of. Chunks wait
-            // in memory to be written, so a slow disk needs more of it. An OOM ends the run at once
-            // rather than at CI's time limit.
+            // in memory to be written, but no more than ChunkWrites lets, so a slow disk needs no more
+            // of it. An OOM ends the run at once rather than at CI's time limit.
             jvmArgument '-Xmx6G'
             jvmArgument '-XX:+ExitOnOutOfMemoryError'
         }
@@ -112,6 +112,8 @@ dependencies {
     // SS13 Framework, mod and API, which the unit tests load as plain classes: the device base,
     // whose save formats they read (DATA-012), and the readings' formatting.
     testImplementation "io.github.west3436:ss13-framework:${framework_version}"
+    // GasPartsTest holds the windows' gas colours to zas's own table of them, which main can't read.
+    testCompileOnly project(':zas')
     // The worlds saved by earlier releases, and what reads their files (DATA-012).
     testImplementation project(':zas').sourceSets.test.output
 }

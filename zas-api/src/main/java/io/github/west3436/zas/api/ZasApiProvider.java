@@ -15,6 +15,7 @@ import io.github.west3436.zas.api.gas.Millibuckets;
 import io.github.west3436.zas.api.gas.StandardAir;
 import io.github.west3436.zas.api.life.Breathability;
 import io.github.west3436.zas.api.life.Breathing;
+import io.github.west3436.zas.api.life.ComfortBand;
 import io.github.west3436.zas.api.life.ExtraSlotVisitor;
 import io.github.west3436.zas.api.mutation.HeatResult;
 import io.github.west3436.zas.api.mutation.MutationResult;
@@ -266,6 +267,22 @@ public interface ZasApiProvider {
     @AnyThread
     default double oxygenMinimum() {
         return Breathing.DEFAULT_OXYGEN_MINIMUM;
+    }
+
+    /**
+     * The exposure temperatures that harm no one (LIFE-011), for {@link ComfortBand#current()}.
+     *
+     * <p>The default is the fallback's answer, {@link ComfortBand#DEFAULT}. It is there for the same
+     * reason as {@link #oxygenMinimum}'s.
+     *
+     * <p>Thread: any.
+     *
+     * @return the band
+     * @since 1.4.0
+     */
+    @AnyThread
+    default ComfortBand comfortBand() {
+        return ComfortBand.DEFAULT;
     }
 
     /**

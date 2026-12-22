@@ -191,6 +191,9 @@ public final class AtmosServerConfig {
     /** How long a gas miner whose gas went to the open air waits before it tries again, in s (CONT-181). */
     public static final ModConfigSpec.IntValue GAS_MINER_OPEN_AIR_WAIT;
 
+    /** Whether players who aren't operators or in creative can change a gas miner. */
+    public static final ModConfigSpec.BooleanValue GAS_MINER_ANYONE_CAN_CHANGE;
+
     /** How far a remote signaler's signal reaches, in blocks; 0 is the whole dimension (CONT-186). */
     public static final ModConfigSpec.IntValue SIGNALER_RANGE;
 
@@ -246,7 +249,8 @@ public final class AtmosServerConfig {
                         "Airlock controller, its own draw, from its controller; its vents' draws add to it (CONT-141)")
                 .defineInRange("airlock_controller", 1, 0, 100_000);
         CONTROLLER_BUFFER = builder.comment(
-                        "The area air controller's buffer, in FE (CONT-062). It fills from FE blocks next to it.")
+                        "The area air controller's buffer, in FE (CONT-062). It fills from FE blocks next to it.",
+                        "It holds more while its parts and its thermostat need more than this in a second.")
                 .defineInRange("area_air_controller_buffer", 10_000, 1_000, 1_000_000);
         CENTRAL_DRAW = builder.comment("Central atmospherics controller, its own base draw (CONT-115)")
                 .defineInRange("central_controller", 5, 0, 100_000);
@@ -413,6 +417,10 @@ public final class AtmosServerConfig {
         GAS_MINER_OPEN_AIR_WAIT = builder.comment(
                         "How long a miner whose gas went to the open air waits before it tries again, in seconds")
                 .defineInRange("open_air_wait", 10, 1, 600);
+        GAS_MINER_ANYONE_CAN_CHANGE = builder.comment(
+                        "Whether every player can change a miner from its window. If false, only operators and",
+                        "players in creative can; the rest can open the window and read it.")
+                .define("anyone_can_change", false);
         builder.pop();
 
         builder.comment("A tank transfer valve's remote signaler and proximity sensor (CONT-186, CONT-187).")

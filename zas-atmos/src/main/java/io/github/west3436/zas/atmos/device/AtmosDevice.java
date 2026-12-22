@@ -42,9 +42,8 @@ public abstract class AtmosDevice extends DeviceBlockEntity {
 
     /**
      * The ZAS³ devices loaded in a level, in the order they joined its schedule: {@link
-     * DeviceTicker#loaded}'s, without other mods' devices. A firelock and a central controller look
-     * here for the area air controllers; an area air controller finds its parts through the {@link
-     * ZoneIndex} (architecture §11.3).
+     * DeviceTicker#loaded}'s, without other mods' devices. It goes through every loaded device: for
+     * those of one kind, ask {@link #loaded(ServerLevel, Class)}.
      *
      * @param level the level
      * @return a new list; empty if the level has none
@@ -57,6 +56,19 @@ public abstract class AtmosDevice extends DeviceBlockEntity {
             }
         }
         return devices;
+    }
+
+    /**
+     * The ZAS³ devices of one kind loaded in a level, in the order they joined its schedule. A firelock
+     * and a central controller look here for the area air controllers; an area air controller finds its
+     * parts through the {@link ZoneIndex} (architecture §11.3).
+     *
+     * @param level the level
+     * @param kind the device's class, or an interface its block entity implements
+     * @return a new list; empty if the level has none
+     */
+    public static <T> List<T> loaded(ServerLevel level, Class<T> kind) {
+        return DeviceIndex.of(level, kind);
     }
 
     /**
@@ -115,6 +127,7 @@ public abstract class AtmosDevice extends DeviceBlockEntity {
         super.onLoad();
         if (level instanceof ServerLevel server) {
             ZoneIndex.join(server, this);
+            DeviceIndex.join(server, this);
         }
     }
 
@@ -123,6 +136,7 @@ public abstract class AtmosDevice extends DeviceBlockEntity {
         super.setRemoved();
         if (level instanceof ServerLevel server) {
             ZoneIndex.leave(server, this);
+            DeviceIndex.leave(server, this);
         }
     }
 
@@ -131,6 +145,7 @@ public abstract class AtmosDevice extends DeviceBlockEntity {
         super.onChunkUnloaded();
         if (level instanceof ServerLevel server) {
             ZoneIndex.leave(server, this);
+            DeviceIndex.leave(server, this);
         }
     }
 }
