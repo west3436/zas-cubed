@@ -2,20 +2,24 @@ package io.github.west3436.zas.compat.northstar;
 
 import com.lightning.northstar.world.temperature.NorthstarTemperature;
 import io.github.west3436.zas.api.atmosphere.AtmosphereSample;
+import java.util.Set;
 import net.minecraft.core.Vec3i;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * ZAS³'s zones as one of Northstar's temperature regulators, for a level. Where a zone holds gas,
  * Northstar's blocks see the zone's temperature rather than the planet's: water in a warm room on
- * the Moon stays water, and ice in it melts. What the cold or heat does to entities is ZAS³'s alone
- * (D-51), so Northstar's own check on them is stopped ({@code TemperatureCheckMixin}).
+ * the Moon stays water, and ice in it melts. Where one of Northstar's own regulators covers a room
+ * too, the zone's temperature alone counts ({@code RoomTemperatureMixin}). What the cold or heat does
+ * to entities is ZAS³'s alone (D-51), so Northstar's own check on them is stopped ({@code
+ * TemperatureCheckMixin}).
  *
  * <p>Northstar asks a regulator whether a point is its own and then, straight away and with no
  * point, its temperature, so the temperature found by the first question is kept for the second.
  */
-final class ZoneClimate implements NorthstarTemperature.Provider {
+public final class ZoneClimate implements NorthstarTemperature.Provider {
     private final ServerLevel level;
 
     /** The temperature of the zone last found, in °C. */
@@ -27,6 +31,21 @@ final class ZoneClimate implements NorthstarTemperature.Provider {
 
     ServerLevel level() {
         return level;
+    }
+
+    /**
+     * The zones among a level's regulators, if there are others whose temperatures Northstar would
+     * average theirs with; null if there are none, or no zones.
+     */
+    public static @Nullable ZoneClimate amongOthers(Set<NorthstarTemperature.Provider> regulators) {
+        if (regulators.size() > 1) {
+            for (NorthstarTemperature.Provider regulator : regulators) {
+                if (regulator instanceof ZoneClimate zones) {
+                    return zones;
+                }
+            }
+        }
+        return null;
     }
 
     @Override
