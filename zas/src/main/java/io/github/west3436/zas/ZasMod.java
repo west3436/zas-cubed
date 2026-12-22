@@ -81,6 +81,6 @@ public final class ZasMod {
         BlockIgnitions.register(NeoForge.EVENT_BUS);
         Burners.register(NeoForge.EVENT_BUS);
         // Last, so an adapter's entry class finds everything above in place (COMPAT-002).
-        ZasAdapters.ADAPTERS.load(modBus, container);
+        ZasAdapters.load(modBus, container);
     }
 }

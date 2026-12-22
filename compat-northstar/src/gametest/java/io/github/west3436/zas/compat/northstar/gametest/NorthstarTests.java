@@ -2,6 +2,7 @@ package io.github.west3436.zas.compat.northstar.gametest;
 
 import com.lightning.northstar.world.oxygen.NorthstarOxygen;
 import com.lightning.northstar.world.sealer.ProgressiveBlockUpdater;
+import com.lightning.northstar.world.sealer.SealingMode;
 import com.lightning.northstar.world.temperature.NorthstarTemperature;
 import io.github.west3436.ss13.compat.Adapters;
 import io.github.west3436.ss13.compat.Adapters.State;
@@ -9,7 +10,10 @@ import io.github.west3436.ss13.compat.Adapters.Status;
 import io.github.west3436.zas.api.atmosphere.AtmospherePreset;
 import io.github.west3436.zas.api.atmosphere.AtmosphereSample;
 import io.github.west3436.zas.api.atmosphere.Atmospheres;
+import io.github.west3436.zas.api.atmosphere.ZoneId;
 import io.github.west3436.zas.api.capability.ILifeSupport;
+import io.github.west3436.zas.api.event.ZonePausedEvent;
+import io.github.west3436.zas.api.event.ZoneResumedEvent;
 import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.gas.Millibuckets;
 import io.github.west3436.zas.api.life.BreathSource;
@@ -18,6 +22,7 @@ import io.github.west3436.zas.api.life.Breathing;
 import io.github.west3436.zas.api.life.Hazard;
 import io.github.west3436.zas.api.mutation.GasMutations;
 import io.github.west3436.zas.api.mutation.SourceId;
+import io.github.west3436.zas.compat.AdapterHooks;
 import io.github.west3436.zas.compat.ZasAdapters;
 import io.github.west3436.zas.compat.northstar.NorthstarCompat;
 import io.github.west3436.zas.compat.northstar.NorthstarVersions;
@@ -29,6 +34,7 @@ import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.component.DataComponentType;
@@ -43,11 +49,14 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.entity.living.LivingBreatheEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -86,36 +95,36 @@ public final class NorthstarTests {
         }
     }
 
-    /** What is queued in a level's Northstar oxygen updater, left as it was. */
-    private static Set<Long> queued(ServerLevel level) {
+    /** What a level's Northstar oxygen, or its temperature, has queued to look at again. */
+    private static LongArrayFIFOQueue queue(ServerLevel level, SealingMode mode) {
+        Object of = mode == SealingMode.OXYGEN
+                ? NorthstarOxygen.getDimension(level)
+                : NorthstarTemperature.getDimension(level);
         try {
-            Field f = NorthstarOxygen.class.getDeclaredField("updater");
+            Field f = of.getClass().getDeclaredField("updater");
             f.setAccessible(true);
-            LongArrayFIFOQueue queue =
-                    ((ProgressiveBlockUpdater) f.get(NorthstarOxygen.getDimension(level))).getQueue();
-            LongOpenHashSet seen = new LongOpenHashSet();
-            int n = queue.size();
-            for (int i = 0; i < n; i++) {
-                long pos = queue.dequeueLong();
-                seen.add(pos);
-                queue.enqueue(pos);
-            }
-            return seen;
+            return ((ProgressiveBlockUpdater) f.get(of)).getQueue();
         } catch (ReflectiveOperationException e) {
-            throw new GameTestAssertException("can't read Northstar's oxygen updates: " + e);
+            throw new GameTestAssertException("can't read Northstar's updates: " + e);
         }
     }
 
-    private static void clearQueue(ServerLevel level) {
-        try {
-            Field f = NorthstarOxygen.class.getDeclaredField("updater");
-            f.setAccessible(true);
-            ((ProgressiveBlockUpdater) f.get(NorthstarOxygen.getDimension(level)))
-                    .getQueue()
-                    .clear();
-        } catch (ReflectiveOperationException e) {
-            throw new GameTestAssertException("can't read Northstar's oxygen updates: " + e);
+    /** What is queued, left as it was. */
+    private static Set<Long> queued(ServerLevel level, SealingMode mode) {
+        LongArrayFIFOQueue queue = queue(level, mode);
+        LongOpenHashSet seen = new LongOpenHashSet();
+        int n = queue.size();
+        for (int i = 0; i < n; i++) {
+            long pos = queue.dequeueLong();
+            seen.add(pos);
+            queue.enqueue(pos);
         }
+        return seen;
+    }
+
+    private static void clearQueues(ServerLevel level) {
+        queue(level, SealingMode.OXYGEN).clear();
+        queue(level, SealingMode.TEMPERATURE).clear();
     }
 
     /** A whole Northstar suit, its chest piece holding this many mB of oxygen. */
@@ -152,6 +161,8 @@ public final class NorthstarTests {
         h.assertValueEqual(status.state(), State.ACTIVE, "the adapter's state");
         h.assertTrue(NorthstarCompat.isActive(), "the adapter says it never started");
         h.assertTrue(NorthstarMixinPlugin.applies(), "the adapter's mixins don't apply");
+        h.assertValueEqual(
+                AdapterHooks.missing(NorthstarVersions.MOD_ID), List.of(), "hooks Northstar has no place for");
         h.succeed();
     }
 
@@ -249,38 +260,212 @@ public final class NorthstarTests {
     }
 
     /**
-     * Northstar's blocks are told when a zone changes: the blocks of a new room are queued for
-     * Northstar to look at again, and so are those of a room when it is breached, with its walls, and
-     * of a vacuum room when it is filled with air.
+     * Northstar's blocks are told when a zone changes: the blocks of a new room with air are queued
+     * for Northstar to look at again, and so are those of a room, with its walls, when a breach has
+     * emptied it, and of a vacuum room when it is filled with air.
      */
     @GameTest(template = "empty")
     public static void space_011_zone_changes_reach_northstars_blocks(GameTestHelper h) {
         try (Site site = Site.onTheMoon(h, 3)) {
             ServerLevel level = site.level;
-            clearQueue(level);
+            clearQueues(level);
             site.room(0, Site.AIR);
+            NorthstarCompat.checkZones(level);
             long middle = site.abs(2, 2, 2).asLong();
-            h.assertTrue(queued(level).contains(middle), "the new room's blocks weren't queued");
-            clearQueue(level);
+            h.assertTrue(queued(level, SealingMode.OXYGEN).contains(middle), "the new room's blocks weren't queued");
+            clearQueues(level);
             site.set(2, 4, 2, Blocks.AIR.defaultBlockState());
-            site.ticks(3);
-            h.assertTrue(queued(level).contains(middle), "the breached room's blocks weren't queued");
+            for (int i = 0; i < 200 && NorthstarOxygen.hasOxygen(level, site.middle(0)); i++) {
+                site.tick();
+            }
+            NorthstarCompat.checkZones(level);
             h.assertTrue(
-                    queued(level).contains(site.abs(0, 2, 2).asLong()),
+                    queued(level, SealingMode.OXYGEN).contains(middle), "the breached room's blocks weren't queued");
+            h.assertTrue(
+                    queued(level, SealingMode.OXYGEN).contains(site.abs(0, 2, 2).asLong()),
                     "the breached room's wall, where a furnace could be, wasn't queued");
 
             // A vacuum room filled with air, which no lifecycle event marks, is seen within a second.
             site.room(10, Map.of());
             long other = site.abs(12, 2, 2).asLong();
             NorthstarCompat.checkZones(level);
-            clearQueue(level);
+            clearQueues(level);
             site.settle(GasMutations.add(
                     level,
                     site.middle(10),
                     new GasParcel(Map.of(Site.N2, Site.moles(79), Site.O2, Site.moles(21.3)), 293.15),
                     SourceId.of("zas", "northstar_gametest")));
             NorthstarCompat.checkZones(level);
-            h.assertTrue(queued(level).contains(other), "the filled room's blocks weren't queued");
+            h.assertTrue(queued(level, SealingMode.OXYGEN).contains(other), "the filled room's blocks weren't queued");
+        }
+        h.succeed();
+    }
+
+    /**
+     * Only the blocks that see other air are queued. Two rooms with the same air joined into one
+     * change nothing for the blocks in them; a room of air joined to a vacuum loses its oxygen, so its
+     * blocks are queued for oxygen and those of the vacuum aren't.
+     */
+    @GameTest(template = "empty")
+    public static void space_011_only_blocks_with_other_air_are_told(GameTestHelper h) {
+        try (Site site = Site.onTheMoon(h, 9)) {
+            ServerLevel level = site.level;
+            site.room(0, Site.AIR);
+            site.room(4, Site.AIR);
+            site.room(20, Site.AIR);
+            site.room(24, Map.of());
+            NorthstarCompat.checkZones(level);
+            clearQueues(level);
+            site.set(4, 2, 2, Blocks.AIR.defaultBlockState());
+            site.joined(0, 4);
+            NorthstarCompat.checkZones(level);
+            for (SealingMode mode : List.of(SealingMode.OXYGEN, SealingMode.TEMPERATURE)) {
+                Set<Long> queued = queued(level, mode);
+                h.assertFalse(queued.contains(site.abs(1, 2, 2).asLong()), "the first room was queued for " + mode);
+                h.assertFalse(queued.contains(site.abs(7, 2, 2).asLong()), "the second room was queued for " + mode);
+            }
+
+            site.set(24, 2, 2, Blocks.AIR.defaultBlockState());
+            site.joined(20, 24);
+            NorthstarCompat.checkZones(level);
+            Set<Long> queued = queued(level, SealingMode.OXYGEN);
+            h.assertTrue(queued.contains(site.abs(21, 2, 2).asLong()), "the room that lost its air wasn't queued");
+            h.assertFalse(queued.contains(site.abs(27, 2, 2).asLong()), "the vacuum was queued for oxygen");
+            h.assertTrue(
+                    queued(level, SealingMode.TEMPERATURE)
+                            .contains(site.abs(27, 2, 2).asLong()),
+                    "the vacuum that got warm air wasn't queued for temperature");
+        }
+        h.succeed();
+    }
+
+    /** A zone that pauses, as one does when part of it unloads, keeps its air: nothing is queued. */
+    @GameTest(template = "empty")
+    public static void space_011_a_pause_tells_northstar_nothing(GameTestHelper h) {
+        try (Site site = Site.onTheMoon(h, 10)) {
+            ServerLevel level = site.level;
+            site.room(0, Site.AIR);
+            BlockPos middle = site.abs(2, 2, 2);
+            ZoneId zone = Atmospheres.zoneAt(level, middle).orElseThrow().id();
+            NorthstarCompat.checkZones(level);
+            clearQueues(level);
+            NeoForge.EVENT_BUS.post(new ZonePausedEvent(level, zone, middle));
+            NeoForge.EVENT_BUS.post(new ZoneResumedEvent(level, zone, middle));
+            for (SealingMode mode : List.of(SealingMode.OXYGEN, SealingMode.TEMPERATURE)) {
+                h.assertFalse(queued(level, mode).contains(middle.asLong()), "a pause was queued for " + mode);
+            }
+        }
+        h.succeed();
+    }
+
+    /**
+     * On the Overworld, where there is oxygen in the open, no room changes what Northstar's blocks see
+     * of oxygen, so sealing and breaching one queues nothing for it.
+     */
+    @GameTest(template = "empty")
+    public static void space_011_oxygen_in_the_open_leaves_nothing_to_tell(GameTestHelper h) {
+        try (Site site = Site.onTheOverworld(h, 1)) {
+            ServerLevel level = site.level;
+            h.assertTrue(NorthstarOxygen.getDimension(level).hasOxygen(), "Northstar finds none on the Overworld");
+            clearQueues(level);
+            site.room(0, Map.of());
+            NorthstarCompat.checkZones(level);
+            site.set(2, 4, 2, Blocks.AIR.defaultBlockState());
+            site.ticks(3);
+            NorthstarCompat.checkZones(level);
+            h.assertFalse(
+                    queued(level, SealingMode.OXYGEN).contains(site.abs(2, 2, 2).asLong()),
+                    "the room was queued for oxygen");
+        }
+        h.succeed();
+    }
+
+    /**
+     * A room across several chunks that unloads, as when its players leave, stays unloaded: Northstar,
+     * which loads the chunk of any block it is told of, is told of none of the room's.
+     */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void space_011_a_room_that_unloads_stays_unloaded(GameTestHelper h) {
+        Site site = Site.onTheMoon(h, 11);
+        ServerLevel level = site.level;
+        int cx = site.origin.getX() >> 4;
+        int cz = site.origin.getZ() >> 4;
+        int chunks = 6;
+        for (int c = 0; c < chunks; c++) {
+            level.setChunkForced(cx + c, cz, true);
+            level.getChunk(cx + c, cz);
+        }
+        site.corridor(16 * chunks, Site.AIR);
+        NorthstarCompat.checkZones(level);
+        // The room's chunks that have gone, and those of them that loaded again.
+        LongOpenHashSet gone = new LongOpenHashSet();
+        LongOpenHashSet back = new LongOpenHashSet();
+        Runnable look = () -> {
+            for (int c = 0; c < chunks; c++) {
+                long chunk = ChunkPos.asLong(cx + c, cz);
+                if (!level.hasChunk(cx + c, cz)) {
+                    gone.add(chunk);
+                } else if (gone.contains(chunk)) {
+                    back.add(chunk);
+                }
+            }
+        };
+        Consumer<LevelTickEvent.Post> each = e -> {
+            if (e.getLevel() == level) {
+                look.run();
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(LevelTickEvent.Post.class, each);
+        for (int c = 0; c < chunks; c++) {
+            level.setChunkForced(cx + c, cz, false);
+        }
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertValueEqual(gone.size(), chunks, "chunks unloaded"))
+                .thenExecuteAfter(120, () -> {
+                    NeoForge.EVENT_BUS.unregister(each);
+                    site.close();
+                    h.assertValueEqual(back.size(), 0, "chunks that loaded again");
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Where one of Northstar's own temperature regulators covers a room, its blocks see the room's
+     * temperature, not an average of the two. Outside zones the regulator still counts.
+     */
+    @GameTest(template = "empty")
+    public static void space_011_a_rooms_temperature_outranks_a_regulators(GameTestHelper h) {
+        try (Site site = Site.onTheMoon(h, 12)) {
+            ServerLevel level = site.level;
+            site.room(0, Site.AIR);
+            AABB area = AABB.encapsulatingFullBlocks(site.abs(0, 0, 0), site.abs(8, 12, 4));
+            NorthstarTemperature.Provider regulator = new NorthstarTemperature.Provider() {
+                @Override
+                public boolean isSealed(Vec3 pos) {
+                    return area.contains(pos);
+                }
+
+                @Override
+                public boolean isSealed(Vec3i pos) {
+                    return area.contains(Vec3.atCenterOf(pos));
+                }
+
+                @Override
+                public float getTemperature() {
+                    return 90;
+                }
+            };
+            NorthstarTemperature temperature = NorthstarTemperature.getDimension(level);
+            temperature.registerSealer(regulator);
+            try {
+                double room = Atmospheres.at(level, site.middle(0)).temperature() - 273.15;
+                near(h, temperature.getTemperature(site.middle(0)), room, 0.01, "a point in the room, °C");
+                near(h, temperature.getTemperature(site.abs(2, 2, 2)), room, 0.01, "a block in the room, °C");
+                near(h, temperature.getTemperature(site.open(4)), 90, 0.01, "a point outside, °C");
+                near(h, temperature.getTemperature(site.abs(4, 10, 2)), 90, 0.01, "a block outside, °C");
+            } finally {
+                temperature.unregisterSealer(regulator);
+            }
         }
         h.succeed();
     }
