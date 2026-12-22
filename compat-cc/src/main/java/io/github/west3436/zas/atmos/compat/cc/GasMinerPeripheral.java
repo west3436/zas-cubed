@@ -2,6 +2,7 @@ package io.github.west3436.zas.atmos.compat.cc;
 
 import dan200.computercraft.api.lua.LuaException;
 import dan200.computercraft.api.lua.LuaFunction;
+import io.github.west3436.zas.atmos.config.AtmosServerConfig;
 import io.github.west3436.zas.atmos.miner.GasMinerBlockEntity;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
@@ -11,10 +12,20 @@ import org.jetbrains.annotations.Nullable;
  * A creative gas miner (CONT-188): its switch, its gas, target and temperature, what it is doing,
  * the room's pressure, and its redstone setting (COMPAT-023). What its window sets, a computer sets,
  * over the same ranges, and a gas the server doesn't define is refused, as the window offers none.
+ * A computer changes it only where the server lets anyone: anyone can put a computer beside a miner.
  */
 public final class GasMinerPeripheral extends DevicePeripheral<GasMinerBlockEntity> {
     GasMinerPeripheral(GasMinerBlockEntity miner) {
         super("zas_gas_miner", miner);
+    }
+
+    /** The miner, to change it: a Lua error unless {@code [gas_miner] anyone_can_change} is on. */
+    private GasMinerBlockEntity changing() throws LuaException {
+        GasMinerBlockEntity miner = device();
+        if (!AtmosServerConfig.get(AtmosServerConfig.GAS_MINER_ANYONE_CAN_CHANGE)) {
+            throw new LuaException("this server lets only creative players and operators change a gas miner");
+        }
+        return miner;
     }
 
     @LuaFunction(mainThread = true)
@@ -24,7 +35,7 @@ public final class GasMinerPeripheral extends DevicePeripheral<GasMinerBlockEnti
 
     @LuaFunction(mainThread = true)
     public void setOn(boolean on) throws LuaException {
-        device().setOn(on);
+        changing().setOn(on);
     }
 
     /** What it did at its last step. */
@@ -41,8 +52,9 @@ public final class GasMinerPeripheral extends DevicePeripheral<GasMinerBlockEnti
 
     @LuaFunction(mainThread = true)
     public void setGas(String gas) throws LuaException {
+        GasMinerBlockEntity miner = changing();
         ResourceLocation id = ResourceLocation.tryParse(gas);
-        if (id == null || !device().setGas(id)) {
+        if (id == null || !miner.setGas(id)) {
             throw new LuaException("no such gas: " + gas);
         }
     }
@@ -64,7 +76,7 @@ public final class GasMinerPeripheral extends DevicePeripheral<GasMinerBlockEnti
 
     @LuaFunction(mainThread = true)
     public void setTargetPressure(double kPa) throws LuaException {
-        device().setTarget(Lua.inRange("target", "kPa", kPa, GasMinerBlockEntity::clampTarget));
+        changing().setTarget(Lua.inRange("target", "kPa", kPa, GasMinerBlockEntity::clampTarget));
     }
 
     /** The temperature of the gas it makes, K. */
@@ -75,7 +87,7 @@ public final class GasMinerPeripheral extends DevicePeripheral<GasMinerBlockEnti
 
     @LuaFunction(mainThread = true)
     public void setTemperature(double kelvin) throws LuaException {
-        device().setTemperature(Lua.inRange("temperature", "K", kelvin, GasMinerBlockEntity::clampTemperature));
+        changing().setTemperature(Lua.inRange("temperature", "K", kelvin, GasMinerBlockEntity::clampTemperature));
     }
 
     /** The pressure in front of it at its last step, kPa, or nil while it is off or has no reading. */
@@ -92,6 +104,6 @@ public final class GasMinerPeripheral extends DevicePeripheral<GasMinerBlockEnti
 
     @LuaFunction(mainThread = true)
     public final void setRedstoneMode(String mode) throws LuaException {
-        Lua.setRedstoneMode(device(), mode);
+        Lua.setRedstoneMode(changing(), mode);
     }
 }

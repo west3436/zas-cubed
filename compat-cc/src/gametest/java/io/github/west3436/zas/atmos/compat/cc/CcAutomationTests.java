@@ -150,7 +150,11 @@ public final class CcAutomationTests {
         x += 2;
         RedstoneControlled miner = (RedstoneControlled) Devices.place(s, "zas_gas_miner", x, 1, 1);
         GasMinerPeripheral gm = s.peripheral(x, 1, 1, GasMinerPeripheral.class);
-        redstone(s, "a gas miner", miner, gm::getRedstoneMode, gm::setRedstoneMode);
+        CcGasMinerTests.whereAnyoneCan(
+                true,
+                () -> s.allowed(
+                        () -> redstone(s, "a gas miner", miner, gm::getRedstoneMode, gm::setRedstoneMode),
+                        "a gas miner's redstone setting"));
         Devices.clear(s);
         h.succeed();
     }
