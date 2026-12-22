@@ -1649,6 +1649,11 @@ public final class DimensionAtmos {
         }
     }
 
+    /** The game tick the last batch closed at. For GameTests. Server thread. */
+    public long closedAtGameTick() {
+        return closedAtGameTick;
+    }
+
     /** Whether the in-flight batch is due at {@code gameTick}. */
     boolean dueAt(long gameTick, SchedulerSettings timing) {
         return isInFlight() && gameTick - closedAtGameTick >= timing.applyDelayTicks();

@@ -262,6 +262,7 @@
   "viewer.zas.hint.code": "Reaction type",
   "viewer.zas.hint.concentration": "Concentration",
   "viewer.zas.hint.fire_oxygen": "Oxygen for fire",
+  "viewer.zas.hint.fire_oxygen_cool": "Oxygen for fire below autoignition",
   "viewer.zas.hint.flammable_range": "Flammable range",
   "viewer.zas.hint.heat_absorbed": "Heat absorbed",
   "viewer.zas.hint.heat_capacity": "Heat capacity",

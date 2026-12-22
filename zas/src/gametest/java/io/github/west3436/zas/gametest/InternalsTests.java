@@ -339,8 +339,9 @@ public final class InternalsTests {
      * Switching internals on or off is checked on the entity's next tick, not at its turn in the
      * check interval (LIFE-029, LIFE-007). In a room with no oxygen, a player with an empty meter
      * and a tick to go before its next hit switches on: the hit never lands, and the meter refills.
-     * In a vacuum, switching off drains the meter from the next tick. Such a check still waits for
-     * room under the per-tick cap (LIFE-038), and setting the switch to what it was asks for none.
+     * In a vacuum, switching off drains the meter from the next tick. A mob's such check still waits
+     * for room under the per-tick cap, a player's doesn't (LIFE-038), and setting the switch to what
+     * it was asks for none.
      */
     @GameTest(template = "empty")
     public static void life_029_switching_internals_is_checked_on_the_next_tick(GameTestHelper h) {
@@ -393,16 +394,24 @@ public final class InternalsTests {
             h.assertValueEqual(inVacuum.verdict().reason(), BreathReason.LOW_OXYGEN, "a tick after switching off");
             h.assertValueEqual(v.getAirSupply(), air - 1, "the meter a tick after switching off");
 
-            // The cap: with no room this tick the check waits, and runs when there is room.
+            // The cap: with no room this tick a mob's check waits, and runs when there is room.
             long now = lab.r.level.getGameTime();
-            Internals.toggle(v);
-            Breathers.tickAt(v, now, new CheckBudget(() -> 0));
-            h.assertValueEqual(inVacuum.verdict().source(), BreathSource.ATMOSPHERE, "the breath with the cap spent");
-            h.assertTrue(inVacuum.deferred(), "the check asked for doesn't wait for room under the cap");
+            CheckBudget none = new CheckBudget(() -> 0);
             CheckBudget room = new CheckBudget(() -> 10);
-            Breathers.tickAt(v, now, room);
-            h.assertValueEqual(inVacuum.verdict().source(), BreathSource.INTERNALS, "the breath once there is room");
+            Zombie z = lab.zombie(8);
+            BreathState mob = Breathers.checkAt(z, now);
+            Internals.set(z, true);
+            Breathers.tickAt(z, now, none);
+            h.assertTrue(mob.deferred(), "the zombie's check asked for doesn't wait for room under the cap");
+            Breathers.tickAt(z, now, room);
+            h.assertFalse(mob.deferred(), "the zombie's check still waits once there is room");
             h.assertValueEqual(room.used(now), 1, "checks once there is room");
+
+            // A player's never waits.
+            Internals.toggle(v);
+            Breathers.tickAt(v, now, none);
+            h.assertFalse(inVacuum.deferred(), "the player's check waits for room under the cap");
+            h.assertValueEqual(inVacuum.verdict().source(), BreathSource.INTERNALS, "the breath with the cap spent");
 
             // The switch set to what it already was asks for nothing.
             Internals.set(v, true);

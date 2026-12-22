@@ -61,7 +61,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -169,7 +168,7 @@ public final class ZasApiProviderImpl implements ZasApiProvider {
         return new AtmosphereSample(
                 zone.paused() ? AtmosphereState.PAUSED : AtmosphereState.ZONED,
                 Optional.of(new ZoneId(zone.id())),
-                mixture(zone, table.registry()));
+                ZoneMixtures.of(zone, table.registry()));
     }
 
     @Override
@@ -584,24 +583,12 @@ public final class ZasApiProviderImpl implements ZasApiProvider {
 
     private record AmbientCell(Ambient ambient, AtmosphereSample sample) {}
 
-    /** A zone's whole mixture. */
-    static GasMixture mixture(ZoneView zone, GasRegistry registry) {
-        Map<ResourceLocation, Double> moles = new TreeMap<>();
-        for (int i = 0; i < zone.gasCount(); i++) {
-            double n = zone.moles(i);
-            if (n > 0) {
-                moles.put(ResourceLocation.parse(registry.definition(i).id()), n);
-            }
-        }
-        return new GasMixture(moles, zone.temperature(), zone.volume());
-    }
-
     static ZoneInfo info(ZoneView zone, GasRegistry registry) {
         return new ZoneInfo(
                 new ZoneId(zone.id()),
                 zone.volume(),
                 zone.cellCount(),
-                mixture(zone, registry),
+                ZoneMixtures.of(zone, registry),
                 new EdgeSummary(zone.zoneEdges(), zone.ambientEdges(), zone.openFaces()),
                 zone.breached(),
                 zone.paused());
