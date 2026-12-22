@@ -47,8 +47,8 @@ public final class BreathingConfig {
                         "fast anything happens. Entities are spread across the interval.")
                 .defineInRange("check_interval_ticks", DEFAULT_CHECK_INTERVAL_TICKS, 1, 1200);
         MAX_CHECKS_PER_TICK = builder.comment(
-                        "The most breath and hazard checks a server tick runs, over every dimension. A check",
-                        "due beyond it waits for the next tick.")
+                        "The most breath and hazard checks a server tick runs, over every dimension. A mob's",
+                        "check due beyond it waits for the next tick, and counts the wait. A player's never waits.")
                 .defineInRange("max_checks_per_tick", DEFAULT_MAX_CHECKS_PER_TICK, 1, 100_000);
         OXYGEN_MINIMUM = builder.comment(
                         "The O2 partial pressure of the breath, in kPa, below which an entity's air meter",

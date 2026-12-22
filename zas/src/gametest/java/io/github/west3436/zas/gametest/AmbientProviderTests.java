@@ -628,9 +628,12 @@ public final class AmbientProviderTests {
             long now = end.getServer().getTickCount();
             AmbientProviders.unregister(provider, Level.END);
             Ambients.overrideDefinitionForTest(Level.END, null);
-            // A batch closes at the end of a game tick that is a multiple of the period (CORE-041),
-            // after this test's own part of it: so from the start tick up to, not including, now.
-            long closes = Math.floorDiv(now - 1, (long) period) - Math.floorDiv(start - 1, (long) period);
+            // A batch closes at the end of a game tick, once a period, at the End's own point in it
+            // (CORE-041), after this test's own part of that tick: so from the start tick up to, not
+            // including, now.
+            long point = Rooms.service().dimensionFor(end).closedAtGameTick();
+            long closes =
+                    Math.floorDiv(now - 1 - point, (long) period) - Math.floorDiv(start - 1 - point, (long) period);
             int calls = counting.calls();
             h.assertTrue(closes >= 3, "only " + closes + " batches closed");
             h.assertTrue(
