@@ -12,10 +12,13 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 /**
  * The blocks and items the examples hang on. They're ordinary content: what's specific to ZAS³ is
@@ -29,6 +32,8 @@ public final class ExampleContent {
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, ExampleAddonMod.MOD_ID);
     private static final DeferredRegister.DataComponents COMPONENTS =
             DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, ExampleAddonMod.MOD_ID);
+    private static final DeferredRegister<AttachmentType<?>> ATTACHMENTS =
+            DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, ExampleAddonMod.MOD_ID);
     private static final DeferredRegister<SoundEvent> SOUNDS =
             DeferredRegister.create(Registries.SOUND_EVENT, ExampleAddonMod.MOD_ID);
 
@@ -65,6 +70,11 @@ public final class ExampleContent {
             properties -> new Item(
                     properties.stacksTo(1).component(OXYGEN_MOLES.get(), ExampleLifeSupport.OxygenTank.FULL_MOLES)));
 
+    /** What an entity has in its {@link BackSlot}. */
+    public static final Supplier<AttachmentType<ItemStackHandler>> BACK_SLOT = ATTACHMENTS.register(
+            "back_slot",
+            () -> AttachmentType.serializable(() -> new ItemStackHandler(1)).build());
+
     /**
      * A gas tank filling. Its sound is vanilla's, played through {@code sounds.json}, and {@link
      * ExampleClient} has ZAS³ fade it in thin air.
@@ -85,6 +95,7 @@ public final class ExampleContent {
         ITEMS.register(modBus);
         BLOCK_ENTITIES.register(modBus);
         COMPONENTS.register(modBus);
+        ATTACHMENTS.register(modBus);
         SOUNDS.register(modBus);
     }
 }

@@ -12,17 +12,25 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.ticks.LevelChunkTicks;
+import net.minecraft.world.ticks.LevelTicks;
+import net.minecraft.world.ticks.ScheduledTick;
+import net.minecraft.world.ticks.TickContainerAccess;
 
 /**
  * A worked mover (API-065): moves a box of blocks, their block entities and the entities in it to a
@@ -41,7 +49,8 @@ import net.minecraft.world.phys.Vec3;
  *   <li>removes each block's block entity before its block, so nothing is left to spill, and removes
  *       the blocks top down with {@link #QUIET}, which tells no neighbour and drops nothing;
  *   <li>sets the blocks down with {@link #QUIET} too, so no block is asked whether it can stand before
- *       its support and its other half are in place, then loads the copied data;
+ *       its support and its other half are in place, then loads the copied data, and has the
+ *       ticks the blocks were waiting for come there, or a button pressed as it left would stay in;
  *   <li>once every block stands, tells the neighbours at both sites, as {@code UPDATE_ALL} would have.
  * </ol>
  *
@@ -98,6 +107,8 @@ public final class ShipMover {
             from.removeBlockEntity(p);
             from.setBlock(p, Blocks.AIR.defaultBlockState(), QUIET);
         }
+        List<ScheduledTick<Block>> blockTicks = lift(from, box, LevelChunk::getBlockTicks, from.getBlockTicks());
+        List<ScheduledTick<Fluid>> fluidTicks = lift(from, box, LevelChunk::getFluidTicks, from.getFluidTicks());
 
         // 4. Set them down turned, all of them before any is asked whether it can stand, with their data.
         ServerLevel there = to.level();
@@ -109,6 +120,8 @@ public final class ShipMover {
                 be.setChanged();
             }
         });
+        setDown(blockTicks, from, to, there.getBlockTicks());
+        setDown(fluidTicks, from, to, there.getFluidTicks());
 
         // 5. Now tell the neighbours, once, at both sites: blocks outside the box see the ship gone and
         // the ship arrived, and the moved blocks fit their new surroundings.
@@ -125,6 +138,42 @@ public final class ShipMover {
 
         // 6. Complete once every block is in place, in the same tick.
         return Relocations.complete(ticket, to);
+    }
+
+    /** Takes the ticks a box's blocks or fluids wait for out of a level, in the order they would come. */
+    private static <T> List<ScheduledTick<T>> lift(
+            ServerLevel level,
+            BoundingBox box,
+            Function<LevelChunk, TickContainerAccess<T>> ofChunk,
+            LevelTicks<T> ofLevel) {
+        List<ScheduledTick<T>> ticks = new ArrayList<>();
+        ChunkPos.rangeClosed(
+                        new ChunkPos(new BlockPos(box.minX(), 0, box.minZ())),
+                        new ChunkPos(new BlockPos(box.maxX(), 0, box.maxZ())))
+                .forEach(chunk -> {
+                    if (ofChunk.apply(level.getChunk(chunk.x, chunk.z)) instanceof LevelChunkTicks<T> waiting) {
+                        waiting.getAll()
+                                .filter(tick -> box.isInside(tick.pos()))
+                                .forEach(ticks::add);
+                    }
+                });
+        ticks.sort(ScheduledTick.DRAIN_ORDER);
+        ofLevel.clearArea(box);
+        return ticks;
+    }
+
+    /** Has ticks taken from a level wait where a move put their blocks, for as long as they had left. */
+    private static <T> void setDown(
+            List<ScheduledTick<T>> ticks, ServerLevel from, Destination to, LevelTicks<T> there) {
+        for (ScheduledTick<T> tick : ticks) {
+            long left = tick.triggerTick() - from.getGameTime();
+            there.schedule(new ScheduledTick<>(
+                    tick.type(),
+                    to.map(tick.pos()),
+                    to.level().getGameTime() + left,
+                    tick.priority(),
+                    to.level().nextSubTickCount()));
+        }
     }
 
     /**

@@ -2,6 +2,8 @@
   "block.zas_example.airlock": "Airlock",
   "block.zas_example.gas_tank": "Gas Tank",
   "block.zas_example.shutter": "Shutter",
+  "death.attack.zas_example.radiation": "%1$s died of radiation",
+  "death.attack.zas_example.radiation.player": "%1$s died of radiation while fighting %2$s",
   "gas.zas_example.radon": "Radon",
   "item.zas_example.oxygen_tank": "Oxygen Tank",
   "item.zas_example.pressure_helmet": "Pressure Helmet"

@@ -32,6 +32,11 @@ public final class GasTankBlockEntity extends BlockEntity implements IGasHandler
         super(ExampleContent.GAS_TANK_ENTITY.get(), pos, state);
     }
 
+    /** What it holds. */
+    GasParcel gas() {
+        return gas;
+    }
+
     @Override
     public GasMixture contents() {
         return new GasMixture(gas.moles(), gas.temperature(), VOLUME);

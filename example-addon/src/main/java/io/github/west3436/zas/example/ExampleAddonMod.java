@@ -49,6 +49,7 @@ public final class ExampleAddonMod {
         Reactions.registerType(CatalyticConverter.ID, CatalyticConverter.TYPE);
         OutpostAir.register();
         ExampleHazards.register();
+        BackSlot.register();
     }
 
     private static void onServerStarted(ServerStartedEvent event) {
