@@ -59,7 +59,9 @@ own, in the `zas_ponder` resource folder: the release jar can hold only one
 
 1. Write the storyboard: a static method taking `(SceneBuilder scene,
    SceneBuildingUtil util)` in a class under `scenes/`, one class for each family
-   of blocks, such as `PortScenes`. Start it with `Stage.open(scene, "<id>")`.
+   of blocks, such as `PortScenes`. Start it with `Stage.open(scene, "<id>")`,
+   before it reads any block: the unit test below runs each scene as far as that,
+   with no game behind it.
 2. Register it in `ZasPonderPlugin.registerScenes`, under the item it explains,
    on a floor from `Stage` and with `TAG`. Add the item's id to `ITEMS`, which
    puts it under the ZAS³ tag in the index.
@@ -72,6 +74,9 @@ own, in the `zas_ponder` resource folder: the release jar can hold only one
    the longest a line should be. Show amounts in the player's units with
    `Gas.pressure`.
 5. Use only the blocks' and items' shipped models. A scene draws nothing new.
+6. Run `./gradlew :compat-ponder:test`. It checks that every scene has its floor, a
+   title of its own and the text of every line, that no text is left over, and that
+   the index lists the items with a scene and no others.
 
 ## The helpers
 
@@ -162,14 +167,16 @@ The owner's answers so far (D-84):
 
 - **It doesn't run the simulation.** Gas, pressure and power are shown with
   outlines, particles, readings and block states, not simulated.
-- **It doesn't tick block entities.** `zas_atmos` has no block entity renderers,
-  so a device draws from its block state. To show a state, such as a vent
-  blowing, a valve open or a controller's status, set it with
-  `scene.world().modifyBlock`.
+- **It has no server.** A device draws from its block state, so to show one, such
+  as a vent blowing, a valve open or a controller's status, set it with
+  `Build.change`.
+- **A gauge's needle** is drawn from its block entity instead. Set it with
+  `GaugeScenes.needle`. It sweeps there, since Ponder ticks what a block entity
+  does on a client.
 - **What draws.** Dyed pipes' tints and canisters' colours draw, since both come
-  from the block state. A tint that reads a block entity's data, such as a gas
-  temperature, would draw its default unless the scene sets that data. Check it
-  in a screenshot.
+  from the block state. A tint that reads a block entity's data, such as the gas
+  on a gas miner's band, draws its default unless the scene sets that data with
+  `modifyBlockEntityNBT` and has the block redrawn, as `GasMinerScenes` does.
 - **Two-block blocks.** A block in two halves, such as an airlock, needs both
   halves placed. Ponder doesn't place the second half, as the game does.
 - **Paired blocks.** Place both blocks of a pair, such as a heat exchanger's,

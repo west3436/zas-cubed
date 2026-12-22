@@ -116,7 +116,7 @@ public final class AtmosCreativeTab {
         AtmosItems.gear().forEach(g -> out.accept(g.get()));
         // The bike horn (CONT-154): only chests have it in survival.
         out.accept(AtmosItems.BIKE_HORN.get());
-        // The gas miner (CONT-182): only here, as it has no recipe.
+        // The gas miner (CONT-183): only here, as it has no recipe.
         out.accept(AtmosItems.GAS_MINER.get());
     }
 
