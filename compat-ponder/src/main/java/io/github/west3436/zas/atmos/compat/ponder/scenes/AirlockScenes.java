@@ -53,26 +53,21 @@ public final class AirlockScenes {
 
     /** An airlock opened by hand and by redstone, closing itself, and bolted. */
     public static void airlock(SceneBuilder scene, SceneBuildingUtil util) {
-        doors(scene, util, "airlock", AtmosBlocks.AIRLOCK.get(), util.grid().at(2, 1, 2));
+        Stage.open(scene, "airlock");
+        doors(scene, util, AtmosBlocks.AIRLOCK.get(), util.grid().at(2, 1, 2));
     }
 
     /** The same for the large airlock, two blocks wide. */
     public static void largeAirlock(SceneBuilder scene, SceneBuildingUtil util) {
-        doors(
-                scene,
-                util,
-                "large_airlock",
-                AtmosBlocks.LARGE_AIRLOCK.get(),
-                util.grid().at(1, 1, 2));
+        Stage.open(scene, "large_airlock");
+        doors(scene, util, AtmosBlocks.LARGE_AIRLOCK.get(), util.grid().at(1, 1, 2));
     }
 
     /**
      * An airlock in a wall across the floor, its passage running north and south, with a lever on the
      * wall beside it. Its right-hand column, as the viewer sees it, is at x 2 either size.
      */
-    private static void doors(
-            SceneBuilder scene, SceneBuildingUtil util, String id, AirlockBlock block, BlockPos origin) {
-        Stage.open(scene, id);
+    private static void doors(SceneBuilder scene, SceneBuildingUtil util, AirlockBlock block, BlockPos origin) {
         Map<BlockPos, BlockState> airlock = airlock(block, origin, Direction.NORTH);
         Selection doors = select(util, airlock);
         BlockPos upper = util.grid().at(2, 2, 2);

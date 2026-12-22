@@ -7,6 +7,8 @@ import io.github.west3436.zas.atmos.compat.ponder.scenes.CanisterScenes;
 import io.github.west3436.zas.atmos.compat.ponder.scenes.CentralControllerScenes;
 import io.github.west3436.zas.atmos.compat.ponder.scenes.ElectrolyzerScenes;
 import io.github.west3436.zas.atmos.compat.ponder.scenes.FireScenes;
+import io.github.west3436.zas.atmos.compat.ponder.scenes.GasMinerScenes;
+import io.github.west3436.zas.atmos.compat.ponder.scenes.GaugeScenes;
 import io.github.west3436.zas.atmos.compat.ponder.scenes.HeaterScenes;
 import io.github.west3436.zas.atmos.compat.ponder.scenes.HolderScenes;
 import io.github.west3436.zas.atmos.compat.ponder.scenes.PipeScenes;
@@ -16,8 +18,11 @@ import io.github.west3436.zas.atmos.compat.ponder.scenes.PowerScenes;
 import io.github.west3436.zas.atmos.compat.ponder.scenes.PumpScenes;
 import io.github.west3436.zas.atmos.compat.ponder.scenes.RadiatorScenes;
 import io.github.west3436.zas.atmos.compat.ponder.scenes.SidePortScenes;
+import io.github.west3436.zas.atmos.compat.ponder.scenes.TankScenes;
+import io.github.west3436.zas.atmos.compat.ponder.scenes.TegScenes;
 import io.github.west3436.zas.atmos.compat.ponder.scenes.ToolScenes;
 import io.github.west3436.zas.atmos.compat.ponder.scenes.TransferValveScenes;
+import io.github.west3436.zas.atmos.compat.ponder.scenes.TurbineScenes;
 import io.github.west3436.zas.atmos.compat.ponder.scenes.ValveScenes;
 import io.github.west3436.zas.atmos.compat.ponder.scenes.VentScenes;
 import java.util.List;
@@ -87,7 +92,16 @@ final class ZasPonderPlugin implements PonderPlugin {
             "airlock",
             "large_airlock",
             "airlock_controller",
-            "air_sensor");
+            "air_sensor",
+            // The gauge, the large tank, the power generators and the gas miner.
+            "gauge",
+            "large_gas_tank",
+            "teg",
+            "circulator",
+            "turbine",
+            "compressor",
+            "turbine_controller",
+            "gas_miner");
 
     @Override
     public String getModId() {
@@ -149,6 +163,14 @@ final class ZasPonderPlugin implements PonderPlugin {
         // A second scene for the firelock, and one for each airlock: a firelock fitted to a door.
         helper.forComponents(atmos("firelock"), atmos("airlock"), atmos("large_airlock"))
                 .addStoryBoard(Stage.MEDIUM, AirlockScenes::firelocks, TAG);
+
+        // The gauge, the large tank, the power generators and the gas miner.
+        helper.forComponents(atmos("gauge")).addStoryBoard(Stage.MEDIUM, GaugeScenes::gauge, TAG);
+        helper.forComponents(atmos("large_gas_tank")).addStoryBoard(Stage.MEDIUM, TankScenes::largeTank, TAG);
+        helper.forComponents(atmos("teg"), atmos("circulator")).addStoryBoard(Stage.LARGE, TegScenes::generator, TAG);
+        helper.forComponents(atmos("turbine"), atmos("compressor"), atmos("turbine_controller"))
+                .addStoryBoard(Stage.LARGE, TurbineScenes::turbine, TAG);
+        helper.forComponents(atmos("gas_miner")).addStoryBoard(Stage.MEDIUM, GasMinerScenes::gasMiner, TAG);
     }
 
     /**
@@ -162,7 +184,12 @@ final class ZasPonderPlugin implements PonderPlugin {
                 .item(BuiltInRegistries.ITEM.get(atmos("pipe")), true, false)
                 .register();
         var tag = helper.addToTag(TAG);
-        ITEMS.forEach(item -> tag.add(item(item)));
+        items().forEach(tag::add);
+    }
+
+    /** Every item with a scene, in the index's order. */
+    static List<ResourceLocation> items() {
+        return ITEMS.stream().map(ZasPonderPlugin::item).toList();
     }
 
     private static ResourceLocation atmos(String path) {

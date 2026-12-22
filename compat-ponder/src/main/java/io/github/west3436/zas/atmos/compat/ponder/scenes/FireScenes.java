@@ -223,7 +223,7 @@ public final class FireScenes {
     }
 
     /** A gas fire, the framework's block for a hotspot in mid air (FIRE-018). */
-    private static BlockState gasFire() {
+    static BlockState gasFire() {
         return BuiltInRegistries.BLOCK
                 .get(ResourceLocation.fromNamespaceAndPath("zas", "gas_fire"))
                 .defaultBlockState();

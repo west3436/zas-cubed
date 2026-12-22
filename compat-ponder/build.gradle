@@ -96,6 +96,9 @@ def zasMod = project(':zas').neoForge.mods.zas
 
 neoForge {
     addModdingDependenciesTo(sourceSets.gametestRun)
+    // Unit tests of what the scenes register. Minecraft's classes are on the test classpath, but the
+    // game is never bootstrapped.
+    addModdingDependenciesTo(sourceSets.test)
     runs {
         // ./gradlew :compat-ponder:runClient: a dev client with zas, zas_atmos, Ponder and Flywheel.
         client {
@@ -150,6 +153,13 @@ dependencies {
     runtimeOnly "dev.engine-room.flywheel:flywheel-neoforge-1.21.1:${flywheel_version}"
 
     releaseJar project(':dist')
+
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation "net.createmod.ponder:ponder-neoforge:${ponder_floor_version}"
+    testImplementation "io.github.west3436:ss13-framework:${framework_version}"
+    testImplementation "io.github.west3436:ss13-framework-testkit:${framework_version}"
 }
 
 // The 3 × 3 to 9 × 9 floors the scenes stand on, Ponder's usual white concrete and snow, written as
@@ -250,4 +260,9 @@ tasks.matching { it.name == 'runAdapterGameTestServer' }.configureEach {
             }
         }
     }
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    testLogging.exceptionFormat = 'full'
 }

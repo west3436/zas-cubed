@@ -279,7 +279,7 @@ public final class AtmosItems {
 
     public static final DeferredItem<BikeHornItem> BIKE_HORN = ITEMS.registerItem("bike_horn", BikeHornItem::new);
 
-    // The gas miner (CONT-182): creative only, with no recipe.
+    // The gas miner (CONT-183): creative only, with no recipe.
 
     public static final DeferredItem<BlockItem> GAS_MINER = ITEMS.registerSimpleBlockItem(AtmosBlocks.GAS_MINER);
 
