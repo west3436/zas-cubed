@@ -36,7 +36,7 @@ public final class TegScenes {
         BlockPos core = util.grid().at(3, 1, 3);
         BlockPos hot = core.east();
         BlockPos cold = core.west();
-        Vec3 front = util.vector().blockSurface(core, Direction.NORTH);
+        Vec3 top = util.vector().topOf(core);
         Build.drop(
                 scene,
                 util,
@@ -50,7 +50,7 @@ public final class TegScenes {
         Build.revealAll(scene, util, sides, Direction.DOWN);
         scene.overlay().showOutline(PonderPalette.GREEN, "hot", util.select().position(hot), Say.LINE);
         scene.overlay().showOutline(PonderPalette.GREEN, "cold", util.select().position(cold), Say.LINE);
-        Say.at(scene, util.vector().topOf(core), "teg.sides");
+        Say.at(scene, top, "teg.sides");
         Say.at(scene, util.vector().topOf(hot), "inline.ends");
 
         // A loop of pipe through each, with a pump in it.
@@ -71,10 +71,10 @@ public final class TegScenes {
 
         Hand.use(scene, util, core, Direction.NORTH, ItemStack.EMPTY);
         output(scene, core, 1);
-        Say.at(scene, front, "teg.use");
+        Say.at(scene, top, "teg.use");
 
         // As the hot loop gets hotter, its front lights more bars.
-        Say.over(scene, Say.LINE + 4 * MORE, front, "teg.power");
+        Say.over(scene, Say.LINE + 4 * MORE, top, "teg.power");
         for (int bars = 2; bars <= TegBlock.MAX_OUTPUT; bars++) {
             scene.idle(MORE);
             output(scene, core, bars);

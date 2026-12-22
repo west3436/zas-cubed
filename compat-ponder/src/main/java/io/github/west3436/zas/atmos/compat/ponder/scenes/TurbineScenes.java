@@ -30,18 +30,18 @@ public final class TurbineScenes {
     public static void turbine(SceneBuilder scene, SceneBuildingUtil util) {
         Stage.open(scene, "turbine");
 
-        // The two parts in line, two open blocks between them, their gas going west.
-        BlockPos compressor = util.grid().at(5, 1, 3);
-        BlockPos igniter = util.grid().at(4, 1, 3);
-        BlockPos chamber = util.grid().at(3, 1, 3);
-        BlockPos turbine = util.grid().at(2, 1, 3);
+        // The two parts in line, two open blocks between them, their gas going north.
+        BlockPos compressor = util.grid().at(5, 1, 5);
+        BlockPos igniter = util.grid().at(5, 1, 4);
+        BlockPos chamber = util.grid().at(5, 1, 3);
+        BlockPos turbine = util.grid().at(5, 1, 2);
         Map<BlockPos, BlockState> parts = new LinkedHashMap<>();
         parts.put(
                 compressor,
-                AtmosBlocks.COMPRESSOR.get().defaultBlockState().setValue(TurbinePartBlock.FACING, Direction.WEST));
+                AtmosBlocks.COMPRESSOR.get().defaultBlockState().setValue(TurbinePartBlock.FACING, Direction.NORTH));
         parts.put(
                 turbine,
-                AtmosBlocks.TURBINE.get().defaultBlockState().setValue(TurbinePartBlock.FACING, Direction.WEST));
+                AtmosBlocks.TURBINE.get().defaultBlockState().setValue(TurbinePartBlock.FACING, Direction.NORTH));
         Build.revealAll(scene, util, parts, Direction.DOWN);
         int flowing = Say.LINE + 20;
         Say.over(scene, flowing, util.vector().topOf(compressor), "turbine.facing");
@@ -56,26 +56,26 @@ public final class TurbineScenes {
         BlockState wall = AtmosBlocks.STATION_WALL.get().defaultBlockState();
         Map<BlockPos, BlockState> walls = new LinkedHashMap<>();
         for (BlockPos inside : List.of(igniter, chamber)) {
-            walls.put(inside.south(), wall);
-            walls.put(inside.north(), glass);
+            walls.put(inside.east(), wall);
+            walls.put(inside.west(), glass);
             walls.put(inside.above(), glass);
         }
         Build.revealAll(scene, util, walls, Direction.DOWN);
-        Say.at(scene, util.vector().topOf(chamber.above()), "turbine.chamber");
+        Say.at(scene, util.vector().centerOf(chamber.west()), "turbine.chamber");
 
         // Pipe at the compressor's back.
-        BlockPos feed = compressor.east();
+        BlockPos feed = compressor.south();
         BlockState pipe = AtmosBlocks.PIPE.get().defaultBlockState();
         Map<BlockPos, BlockState> pipes = new LinkedHashMap<>();
         pipes.put(feed, pipe);
-        pipes.put(feed.south(), pipe);
-        pipes.put(feed.south(2), PumpScenes.cap(Direction.NORTH));
+        pipes.put(feed.west(), pipe);
+        pipes.put(feed.west(2), PumpScenes.cap(Direction.EAST));
         Build.revealAll(scene, util, pipes, Direction.DOWN);
         scene.overlay().showOutline(PonderPalette.GREEN, "feed", util.select().position(feed), Say.LINE);
         Say.at(scene, util.vector().topOf(feed), "turbine.feed");
 
         // The multitool links all three to a controller.
-        BlockPos controller = util.grid().at(6, 1, 1);
+        BlockPos controller = util.grid().at(2, 1, 0);
         Build.drop(
                 scene,
                 util,
@@ -114,7 +114,7 @@ public final class TurbineScenes {
         Selection blades = util.select().position(compressor).add(util.select().position(turbine));
         int running = TurbinePartBlock.MAX_SPIN * FASTER + Say.LINE;
         Say.over(scene, running, util.vector().topOf(turbine), "turbine.spins");
-        Gas.puff(scene, util, turbine, Direction.WEST, running);
+        Gas.puff(scene, util, turbine, Direction.NORTH, running);
         for (int spin = 1; spin <= TurbinePartBlock.MAX_SPIN; spin++) {
             int now = spin;
             Build.change(scene, blades, s -> s.setValue(TurbinePartBlock.SPIN, now));

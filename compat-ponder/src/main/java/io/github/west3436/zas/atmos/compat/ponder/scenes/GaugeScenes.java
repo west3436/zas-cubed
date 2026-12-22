@@ -36,44 +36,44 @@ public final class GaugeScenes {
         // A capped run of pipe with a gauge on its side.
         BlockState pipe = AtmosBlocks.PIPE.get().defaultBlockState();
         List<BlockPos> run = List.of(
-                util.grid().at(4, 1, 3),
+                util.grid().at(3, 1, 0),
+                util.grid().at(3, 1, 1),
+                util.grid().at(3, 1, 2),
                 util.grid().at(3, 1, 3),
-                util.grid().at(2, 1, 3),
-                util.grid().at(1, 1, 3),
-                util.grid().at(0, 1, 3));
+                util.grid().at(3, 1, 4));
         Map<BlockPos, BlockState> pipes = new LinkedHashMap<>();
         run.forEach(pos -> pipes.put(pos, pipe));
-        pipes.put(run.getFirst(), PumpScenes.cap(Direction.WEST));
-        pipes.put(run.getLast(), PumpScenes.cap(Direction.EAST));
+        pipes.put(run.getFirst(), PumpScenes.cap(Direction.SOUTH));
+        pipes.put(run.getLast(), PumpScenes.cap(Direction.NORTH));
         Build.revealAll(scene, util, pipes, Direction.DOWN);
-        BlockPos gauge = run.get(1).north();
-        Build.reveal(scene, util, gauge, facing(Direction.NORTH), Direction.SOUTH);
-        Vec3 dial = Power.panel(util, gauge, Direction.NORTH);
+        BlockPos gauge = run.get(1).west();
+        Build.reveal(scene, util, gauge, facing(Direction.WEST), Direction.EAST);
+        Vec3 dial = Power.panel(util, gauge, Direction.WEST);
         Say.at(scene, dial, "gauge.place");
 
         // Gas comes in, and the needle climbs with it.
         fill(scene, util, gauge, run, dial, "gauge.needle");
 
         // A use turns the dial to the temperature, room temperature here, and a sneaking use back.
-        Hand.use(scene, util, gauge, Direction.NORTH, ItemStack.EMPTY);
+        Hand.use(scene, util, gauge, Direction.WEST, ItemStack.EMPTY);
         read(scene, gauge, GaugeReading.TEMPERATURE);
         needle(scene, util, gauge, 0.3);
         Say.at(scene, dial, "gauge.use");
-        Hand.sneakUse(scene, util, gauge, Direction.NORTH, ItemStack.EMPTY);
+        Hand.sneakUse(scene, util, gauge, Direction.WEST, ItemStack.EMPTY);
         read(scene, gauge, GaugeReading.PRESSURE);
         needle(scene, util, gauge, FULL);
         Say.at(scene, dial, "gauge.back");
 
         // A comparator beside it reads how far round the needle is, and lights a lamp.
-        BlockPos comparator = gauge.west();
-        BlockPos wire = comparator.west();
-        BlockPos lamp = wire.west();
+        BlockPos comparator = gauge.south();
+        BlockPos wire = comparator.south();
+        BlockPos lamp = wire.south();
         Map<BlockPos, BlockState> redstone = new LinkedHashMap<>();
         redstone.put(
                 comparator,
                 Blocks.COMPARATOR
                         .defaultBlockState()
-                        .setValue(ComparatorBlock.FACING, Direction.EAST)
+                        .setValue(ComparatorBlock.FACING, Direction.NORTH)
                         .setValue(ComparatorBlock.POWERED, true));
         redstone.put(wire, Blocks.REDSTONE_WIRE.defaultBlockState().setValue(RedStoneWireBlock.POWER, 7));
         redstone.put(lamp, Blocks.REDSTONE_LAMP.defaultBlockState().setValue(RedstoneLampBlock.LIT, true));
