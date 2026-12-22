@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test;
  *
  * <ul>
  *   <li>the only classes of PneumaticCraft's the adapter names are its API's, {@code
- *       me.desht.pneumaticcraft.api}; it has no mixins;
+ *       me.desht.pneumaticcraft.api}; its mixin names its target as text;
  *   <li>the classes asked whether the adapter is on, and the arithmetic, name nothing of
  *       PneumaticCraft's at all, so loading them never loads PneumaticCraft.
  * </ul>
@@ -44,6 +44,10 @@ class AdapterReferencesTest {
             "com/mojang/",
             "org/slf4j/",
             "org/jetbrains/annotations/",
+            "org/apache/maven/artifact/versioning/",
+            "org/spongepowered/asm/",
+            "org/objectweb/asm/tree/",
+            "com/llamalad7/mixinextras/",
             "io/github/west3436/zas/api/",
             PACKAGE,
             "me/desht/pneumaticcraft/api/");
@@ -51,6 +55,8 @@ class AdapterReferencesTest {
     /** Classes that must load without PneumaticCraft. */
     private static final Set<String> NO_PNEUMATICCRAFT = Set.of(
             PACKAGE + "PneumaticCraftCompat",
+            PACKAGE + "PneumaticCraftVersions",
+            PACKAGE + "mixin/PneumaticCraftMixinPlugin",
             PACKAGE + "PncSettings",
             // Its air as moles (Q-24) and its leak's size (COMPAT-012).
             PACKAGE + "AirUnits",

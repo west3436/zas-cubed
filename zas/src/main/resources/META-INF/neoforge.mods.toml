@@ -45,6 +45,12 @@ requiredMods = ["sable"]
 config = "zas.northstar.mixins.json"
 requiredMods = ["northstar"]
 
+# The PneumaticCraft adapter's hook (COMPAT-012): counting the air a machine or tube leaks. Only with
+# PneumaticCraft installed, and its own plugin then applies it only to a version the adapter supports.
+[[mixins]]
+config = "zas.pneumaticcraft.mixins.json"
+requiredMods = ["pneumaticcraft"]
+
 [[dependencies.zas]]
 modId = "neoforge"
 type = "required"

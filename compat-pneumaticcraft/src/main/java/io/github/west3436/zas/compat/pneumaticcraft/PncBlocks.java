@@ -3,7 +3,6 @@ package io.github.west3436.zas.compat.pneumaticcraft;
 import io.github.west3436.zas.api.ServerThread;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,7 +12,6 @@ import java.util.WeakHashMap;
 import me.desht.pneumaticcraft.api.PNCCapabilities;
 import me.desht.pneumaticcraft.api.heat.IHeatExchangerAdapter;
 import me.desht.pneumaticcraft.api.heat.IHeatExchangerLogic;
-import me.desht.pneumaticcraft.api.tileentity.IAirHandlerMachine;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -25,18 +23,17 @@ import net.neoforged.neoforge.event.level.ChunkEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The blocks of a level that hold PneumaticCraft's air or heat, as the leaks (COMPAT-012) and the
- * heat exchange (COMPAT-013) need them. They are learned as their chunk loads and as a block with a
- * block entity is set, never by searching the world: a chunk's block entities are looked at once
- * when it loads, and a set block costs one flag read unless it has a block entity, when it and the
- * block entities next to it are looked at. Each part then visits only the blocks learned.
+ * The blocks of a level that hold PneumaticCraft's heat, as the heat exchange (COMPAT-013) needs
+ * them. They are learned as their chunk loads and as a block with a block entity is set, never by
+ * searching the world: a chunk's block entities are looked at once when it loads, and a set block
+ * costs one flag read unless it has a block entity, when it and the block entities next to it are
+ * looked at. The exchange then visits only the blocks learned.
  *
- * <p>A block is learned through PneumaticCraft's capabilities, so any block that exposes its machine
- * air handler ({@code PNCCapabilities.AIR_HANDLER_MACHINE}) or its heat exchanger ({@code
- * PNCCapabilities.HEAT_EXCHANGER_BLOCK}), on a side or on none, is one, whoever made it. A heat
- * exchanger that is an adapter onto another mod's heat ({@link IHeatExchangerAdapter}), such as the
- * one PneumaticCraft puts on Mekanism's heat blocks, isn't: that mod's heat is that mod's adapter's
- * to exchange, and counting it here would count it twice.
+ * <p>A block is learned through PneumaticCraft's capability, so any block that exposes its heat
+ * exchanger ({@code PNCCapabilities.HEAT_EXCHANGER_BLOCK}), on a side or on none, is one, whoever
+ * made it. A heat exchanger that is an adapter onto another mod's heat ({@link
+ * IHeatExchangerAdapter}), such as the one PneumaticCraft puts on Mekanism's heat blocks, isn't: that
+ * mod's heat is that mod's adapter's to exchange, and counting it here would count it twice.
  *
  * <p>Server thread.
  */
@@ -50,24 +47,12 @@ public final class PncBlocks {
 
     /** What is known of one level. */
     private static final class Known {
-        /** The blocks with machine air handlers, each with its handlers. */
-        final Map<BlockPos, Air> air = new LinkedHashMap<>();
-
         /** The blocks with heat exchangers of PneumaticCraft's own. */
         final Map<BlockPos, BlockEntity> heat = new LinkedHashMap<>();
 
         /** Positions whose block entity hasn't been looked at yet. */
         final Set<BlockPos> waiting = new HashSet<>();
     }
-
-    /**
-     * A block with machine air handlers: the block entity, and each distinct handler it exposes on
-     * any side or on none. A Vacuum Pump has two.
-     *
-     * @param owner the block entity
-     * @param handlers its handlers
-     */
-    record Air(BlockEntity owner, List<IAirHandlerMachine> handlers) {}
 
     private static Known known(ServerLevel level) {
         return LEVELS.computeIfAbsent(level, l -> new Known());
@@ -89,8 +74,7 @@ public final class PncBlocks {
 
     /**
      * A block was set: if it has a block entity, it is looked at when the blocks are next asked for.
-     * So are the block entities next to it, since what a block exposes can change with its
-     * neighbours: a tube offers its air handler only on the sides it can connect on.
+     * So are the block entities next to it, since what a block exposes can change with its neighbours.
      *
      * @param event the change
      */
@@ -111,34 +95,6 @@ public final class PncBlocks {
     /** The server has stopped: nothing is kept for the next one. */
     static void forget() {
         LEVELS.clear();
-    }
-
-    /**
-     * A level's blocks with machine air handlers, once the positions waiting have been looked at.
-     * Blocks gone or unloaded are dropped as they are found; one whose chunk loads again is learned
-     * again.
-     *
-     * @param level the level
-     * @return the blocks, in the order learned
-     */
-    @ServerThread
-    static List<Air> air(ServerLevel level) {
-        Known known = LEVELS.get(level);
-        if (known == null) {
-            return List.of();
-        }
-        admit(level, known);
-        List<Air> found = new ArrayList<>(known.air.size());
-        Iterator<Map.Entry<BlockPos, Air>> it = known.air.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<BlockPos, Air> entry = it.next();
-            if (entry.getValue().owner().isRemoved() || !level.isLoaded(entry.getKey())) {
-                it.remove();
-            } else {
-                found.add(entry.getValue());
-            }
-        }
-        return found;
     }
 
     /**
@@ -170,12 +126,12 @@ public final class PncBlocks {
     }
 
     /**
-     * Whether a position is among a level's blocks of either kind, once the positions waiting have
-     * been looked at.
+     * Whether a position is among a level's heat blocks, once the positions waiting have been looked
+     * at.
      *
      * @param level the level
      * @param pos the block's position
-     * @return true if the block there takes part in the leaks or the heat exchange
+     * @return true if the block there takes part in the heat exchange
      */
     @ServerThread
     public static boolean knows(ServerLevel level, BlockPos pos) {
@@ -184,10 +140,10 @@ public final class PncBlocks {
             return false;
         }
         admit(level, known);
-        return known.air.containsKey(pos) || known.heat.containsKey(pos);
+        return known.heat.containsKey(pos);
     }
 
-    /** Looks at the positions waiting: those whose block entity exposes air or heat join the level's blocks. */
+    /** Looks at the positions waiting: those whose block entity exposes heat join the level's blocks. */
     private static void admit(ServerLevel level, Known known) {
         if (known.waiting.isEmpty()) {
             return;
@@ -198,15 +154,8 @@ public final class PncBlocks {
             }
             BlockEntity entity = level.getBlockEntity(pos);
             if (entity == null || entity.isRemoved()) {
-                known.air.remove(pos);
                 known.heat.remove(pos);
                 continue;
-            }
-            List<IAirHandlerMachine> handlers = handlers(level, pos, entity);
-            if (handlers.isEmpty()) {
-                known.air.remove(pos);
-            } else {
-                known.air.put(pos, new Air(entity, handlers));
             }
             if (exposesHeat(level, pos, entity)) {
                 known.heat.put(pos, entity);
@@ -215,25 +164,6 @@ public final class PncBlocks {
             }
         }
         known.waiting.clear();
-    }
-
-    /** Each distinct machine air handler a block entity exposes, on no side and on each side. */
-    private static List<IAirHandlerMachine> handlers(ServerLevel level, BlockPos pos, BlockEntity entity) {
-        BlockState state = entity.getBlockState();
-        Map<IAirHandlerMachine, Boolean> found = new IdentityHashMap<>();
-        List<IAirHandlerMachine> handlers = new ArrayList<>(1);
-        add(level.getCapability(PNCCapabilities.AIR_HANDLER_MACHINE, pos, state, entity, null), found, handlers);
-        for (Direction side : SIDES) {
-            add(level.getCapability(PNCCapabilities.AIR_HANDLER_MACHINE, pos, state, entity, side), found, handlers);
-        }
-        return handlers.isEmpty() ? List.of() : List.copyOf(handlers);
-    }
-
-    private static void add(
-            @Nullable IAirHandlerMachine handler, Map<IAirHandlerMachine, Boolean> found, List<IAirHandlerMachine> to) {
-        if (handler != null && found.put(handler, Boolean.TRUE) == null) {
-            to.add(handler);
-        }
     }
 
     /** Whether a block entity exposes a heat exchanger of PneumaticCraft's own, on no side or on any. */

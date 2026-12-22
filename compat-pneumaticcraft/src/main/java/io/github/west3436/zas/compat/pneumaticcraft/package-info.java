@@ -1,6 +1,7 @@
 /**
  * The PneumaticCraft: Repressurized adapter (COMPAT-010 to COMPAT-013), built on the public API and
- * PneumaticCraft's own API package ({@code me.desht.pneumaticcraft.api}) only, with no mixins.
+ * PneumaticCraft's own API package ({@code me.desht.pneumaticcraft.api}) only, but for one mixin,
+ * which counts leaks.
  * {@code zas} starts it, through {@link
  * io.github.west3436.zas.compat.pneumaticcraft.PneumaticCraftCompat#init}, only when PneumaticCraft
  * is installed in a version it supports; without PneumaticCraft none of these classes is loaded.

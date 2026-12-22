@@ -5,8 +5,8 @@ apply plugin: 'net.neoforged.moddev'
 // blocks and zones. Its classes and data ship inside the zas jar (zas/build.gradle's `bundled`),
 // and zas starts it only when PneumaticCraft is installed in a version its row supports
 // (COMPAT-001, COMPAT-002). None of it needs the content, so it compiles against the public API
-// and PneumaticCraft's API alone. PneumaticCraft is never in a jar of ours: it is compiled against,
-// and added to this project's own runs.
+// and PneumaticCraft's API alone; its one mixin names its target as text. PneumaticCraft is never in
+// a jar of ours: it is compiled against, and added to this project's own runs.
 
 // What a run of the GameTests loads: the newest PneumaticCraft by default, the oldest supported
 // one with -Ppneumaticcraft.version=floor, or the last one before it with

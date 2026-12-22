@@ -6,7 +6,7 @@ import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.gas.StandardAir;
 import org.junit.jupiter.api.Test;
 
-/** PneumaticCraft's air as moles (Q-24) and how much a leak gives a tick (COMPAT-011, COMPAT-012). */
+/** PneumaticCraft's air as moles (Q-24, COMPAT-011, COMPAT-012). */
 class AirUnitsTest {
     @Test
     void compat_012_a_millilitre_at_one_bar_and_293_kelvin_is_its_moles_by_the_gas_law() {
@@ -27,22 +27,5 @@ class AirUnitsTest {
         assertEquals(GasParcel.EMPTY, AirUnits.standardAir(0));
         assertEquals(GasParcel.EMPTY, AirUnits.standardAir(-1));
         assertEquals(GasParcel.EMPTY, AirUnits.standardAir(Double.NaN));
-    }
-
-    @Test
-    void compat_012_a_leak_gives_forty_millilitres_a_bar_and_twenty_more_each_tick() {
-        assertEquals(20, AirUnits.leakPerTick(0f, 1000));
-        assertEquals(60, AirUnits.leakPerTick(1f, 1000));
-        assertEquals(180, AirUnits.leakPerTick(4f, 100_000));
-        // Cut to a whole number in float arithmetic, as PneumaticCraft does.
-        assertEquals((int) (2.37f * 40) + 20, AirUnits.leakPerTick(2.37f, 100_000));
-    }
-
-    @Test
-    void compat_012_a_leak_never_gives_more_than_there_is() {
-        assertEquals(15, AirUnits.leakPerTick(0.01f, 15));
-        assertEquals(0, AirUnits.leakPerTick(3f, 0));
-        // A vacuum holds air below 0, and leaks inward: nothing comes out.
-        assertEquals(0, AirUnits.leakPerTick(-0.5f, -100));
     }
 }

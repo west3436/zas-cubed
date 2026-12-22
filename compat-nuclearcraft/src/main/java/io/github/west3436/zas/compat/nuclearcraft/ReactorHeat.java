@@ -37,8 +37,9 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
  * <ul>
  *   <li><b>Which reactors.</b> Each fission reactor controller, learned as its chunk loads and as
  *       it is placed, never by searching the world. Only a formed reactor gives heat.
- *   <li><b>How much.</b> Each tick, what the controller shows of its heat buffer, its public {@code
- *       heatBuffer}, says how much its sinks removed ({@link SinkHeat#removedPerTick}). Once an
+ *   <li><b>How much.</b> Each tick in which the reactor's chunk ticks, what the controller shows of
+ *       its heat buffer, its public {@code heatBuffer}, says how much its sinks removed ({@link
+ *       SinkHeat#removedPerTick}). A reactor that stands still gives nothing. Once an
  *       atmos tick, that is turned into joules by the server's {@code [heat]
  *       joules_per_heat_unit}, held to {@code [heat] max_watts}, and sent. No mixin: NuclearCraft
  *       is read, never changed, and keeps its own heat as before.
@@ -218,6 +219,9 @@ public final class ReactorHeat {
             if (controller == null) {
                 it.remove(); // learned again when its chunk loads, or when it is placed again
                 continue;
+            }
+            if (!level.shouldTickBlocksAt(entry.getKey())) {
+                continue; // it stands still, and shows what it did when it last ran
             }
             Removed removed = entry.getValue();
             removed.ticks++;

@@ -6,6 +6,8 @@ import io.github.west3436.ss13.compat.Adapters.Status;
 import io.github.west3436.zas.compat.ZasAdapters;
 import io.github.west3436.zas.compat.pneumaticcraft.PncSettings;
 import io.github.west3436.zas.compat.pneumaticcraft.PneumaticCraftCompat;
+import io.github.west3436.zas.compat.pneumaticcraft.PneumaticCraftVersions;
+import io.github.west3436.zas.compat.pneumaticcraft.mixin.PneumaticCraftMixinPlugin;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.fml.config.ModConfigs;
@@ -48,18 +50,20 @@ public final class PncGateTests {
 
     /**
      * With PneumaticCraft installed in a supported version, {@code zas} starts the adapter: its row
-     * is active, and the PneumaticCraft on the server is the one the build asked for. Its settings
-     * file is registered and its data pack is on.
+     * is active with the range the mixin plugin reads, and the PneumaticCraft on the server is the one
+     * the build asked for. Its hook applies, its settings file is registered and its data pack is on.
      */
     @GameTest(template = "empty")
     public static void compat_002_the_adapter_is_on_with_a_supported_pneumaticcraft(GameTestHelper h) {
         String installed = installed(h);
         Status status = status(h);
         h.assertValueEqual(status.row().entryClass(), PneumaticCraftCompat.class.getName(), "the row's entry class");
+        h.assertValueEqual(status.row().range(), PneumaticCraftVersions.SUPPORTED, "the row's range");
         h.assertValueEqual(status.version(), installed, "the version the loader saw");
         h.assertValueEqual(status.state(), State.ACTIVE, "the adapter's state");
         h.assertTrue(ZasAdapters.ADAPTERS.isActive(PneumaticCraftCompat.MOD_ID), "zas says the adapter is off");
         h.assertTrue(PneumaticCraftCompat.isActive(), "the adapter says it never started");
+        h.assertTrue(PneumaticCraftMixinPlugin.applies(), "the adapter's hook doesn't apply");
         h.assertTrue(ModConfigs.getFileMap().containsKey(PncSettings.FILE), "its config file isn't registered");
         String pack = PneumaticCraftCompat.dataPackId("zas");
         h.assertTrue(
