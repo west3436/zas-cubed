@@ -23,6 +23,12 @@ import net.minecraft.world.phys.Vec3;
  * [x, y, z]}) about that point. Every other call goes straight through.
  */
 public final class ScriptAtmospheres {
+    /** {@link Atmospheres#DEFAULT_PERIOD_TICKS}. */
+    public static final int DEFAULT_PERIOD_TICKS = Atmospheres.DEFAULT_PERIOD_TICKS;
+
+    /** {@link Atmospheres#DEFAULT_NEAR_VACUUM_DENSITY}. */
+    public static final double DEFAULT_NEAR_VACUUM_DENSITY = Atmospheres.DEFAULT_NEAR_VACUUM_DENSITY;
+
     static final ScriptAtmospheres INSTANCE = new ScriptAtmospheres();
 
     private ScriptAtmospheres() {}

@@ -49,6 +49,7 @@ CallProbe.offer('read', (level, inside, open, entity) => {
   note('fires.hotspots', Fires.hotspots(level, zone.id()).size())
   note('fires.isHotspot', Fires.isHotspot(level, inside))
   note('fires.extinguish', Fires.extinguish(level, inside, inside))
+  note('fires.MAX_EXTINGUISH_BLOCKS', Fires.MAX_EXTINGUISH_BLOCKS)
 })
 
 // The changes: each answers at the atmos tick that makes it.
@@ -87,6 +88,28 @@ CallProbe.offer('change', (level, inside, open, entity) => {
 CallProbe.offer('unpin', (level, inside, open, entity) => {
   ZonePins.unpin(level, 'zas_kubejs:calls').thenAccept(() => CallProbe.note('unpin.done', true))
   ZonePins.unpin(level, 'zas_kubejs:calls_open')
+})
+
+// Callbacks that throw: one for each change, and one whose error the script handles itself.
+CallProbe.offer('callbackThrows', (level, inside, open, entity) => {
+  const source = 'zas_kubejs:broken'
+  const broken = () => {
+    throw new Error('this callback is broken')
+  }
+  const gas = new GasParcel({ 'zas:carbon_dioxide': 1 }, 293.15)
+
+  GasMutations.add(level, inside, gas, source).thenAccept(broken)
+  HeatMutations.add(level, inside, 10, source).thenAccept(broken)
+  ZonePins.pin(level, inside, source).thenAccept(broken)
+  ZonePins.unpin(level, source).thenRun(broken)
+  Fires.ignite(level, inside, source).thenAccept(broken)
+
+  GasMutations.add(level, inside, gas, 'zas_kubejs:handled')
+    .thenAccept(broken)
+    .exceptionally(error => {
+      CallProbe.note('callback.handled', true)
+      return null
+    })
 })
 
 // A change asked for from another thread.

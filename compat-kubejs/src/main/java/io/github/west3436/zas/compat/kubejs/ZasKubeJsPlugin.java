@@ -7,19 +7,16 @@ import dev.latvian.mods.kubejs.script.ScriptManager;
 import dev.latvian.mods.kubejs.script.ScriptType;
 import dev.latvian.mods.kubejs.script.TypeWrapperRegistry;
 import io.github.west3436.zas.api.environment.AmbientDefinition;
-import io.github.west3436.zas.api.fire.Fires;
 import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.gas.GasTag;
 import io.github.west3436.zas.api.gas.StandardAir;
 import io.github.west3436.zas.api.life.Breathing;
-import io.github.west3436.zas.api.mutation.GasMutations;
-import io.github.west3436.zas.api.mutation.HeatMutations;
 import io.github.west3436.zas.api.mutation.SourceId;
-import io.github.west3436.zas.api.mutation.ZonePins;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
  * The KubeJS adapter's entry point (COMPAT-050 to COMPAT-053). KubeJS finds it through {@code
@@ -31,12 +28,14 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
  *
  * <ul>
  *   <li>the event group {@code ZasEvents} ({@link ZasEvents});
- *   <li>the API's six entry points under their own names. {@code Breathing}, {@code GasMutations},
- *       {@code HeatMutations}, {@code ZonePins} and {@code Fires} are the classes themselves, so a
- *       script calls their static methods as a mod does. {@code Atmospheres} is the class behind
+ *   <li>the API's six entry points under their own names. {@code Breathing} is the class itself, so
+ *       a script calls its static methods as a mod does. {@code Atmospheres} is the class behind
  *       {@link ScriptAtmospheres}, which only merges two pairs of overloads that KubeJS's script
- *       engine can't tell apart. A call that needs the server thread says so and throws from any
- *       other, as it does for a mod;
+ *       engine can't tell apart. {@code GasMutations}, {@code HeatMutations}, {@code ZonePins} and
+ *       {@code Fires} are the classes behind {@link ScriptGasMutations}, {@link ScriptHeatMutations},
+ *       {@link ScriptZonePins} and {@link ScriptFires}, whose answers report what a script's callback
+ *       throws. A call that needs the server thread says so and throws from any other, as it does for
+ *       a mod;
  *   <li>{@code HazardHandlers} and {@code AmbientProviders}, the API's two registrations as a
  *       script needs them ({@link ScriptHazardHandlers}, {@link ScriptAmbientProviders});
  *   <li>the three API classes a script builds arguments with: {@code GasParcel}, {@code
@@ -75,8 +74,12 @@ public final class ZasKubeJsPlugin implements KubeJSPlugin {
             return;
         }
         ZasEvents.listen(NeoForge.EVENT_BUS);
-        // A stopped server's scripts are gone with it, and so is what they registered.
-        NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> clearRegistrations());
+        NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> ScriptFuture.reportFaults());
+        // A stopped server's scripts are gone with it, and so is what they registered or wait for.
+        NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> {
+            clearRegistrations();
+            ScriptFuture.clear();
+        });
     }
 
     @Override
@@ -93,10 +96,10 @@ public final class ZasKubeJsPlugin implements KubeJSPlugin {
         }
         bindings.add("Atmospheres", ScriptAtmospheres.INSTANCE);
         bindings.add("Breathing", Breathing.class);
-        bindings.add("GasMutations", GasMutations.class);
-        bindings.add("HeatMutations", HeatMutations.class);
-        bindings.add("ZonePins", ZonePins.class);
-        bindings.add("Fires", Fires.class);
+        bindings.add("GasMutations", ScriptGasMutations.INSTANCE);
+        bindings.add("HeatMutations", ScriptHeatMutations.INSTANCE);
+        bindings.add("ZonePins", ScriptZonePins.INSTANCE);
+        bindings.add("Fires", ScriptFires.INSTANCE);
         bindings.add("HazardHandlers", ScriptHazardHandlers.INSTANCE);
         bindings.add("AmbientProviders", ScriptAmbientProviders.INSTANCE);
         bindings.add("GasParcel", GasParcel.class);

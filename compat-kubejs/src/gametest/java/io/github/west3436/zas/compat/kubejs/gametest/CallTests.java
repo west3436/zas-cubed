@@ -1,5 +1,6 @@
 package io.github.west3436.zas.compat.kubejs.gametest;
 
+import io.github.west3436.ss13.testkit.FaultLog;
 import io.github.west3436.zas.api.atmosphere.AtmosphereSample;
 import io.github.west3436.zas.api.atmosphere.AtmosphereState;
 import io.github.west3436.zas.api.atmosphere.Atmospheres;
@@ -10,11 +11,21 @@ import io.github.west3436.zas.api.gas.StandardAir;
 import io.github.west3436.zas.api.life.BreathReason;
 import io.github.west3436.zas.api.life.BreathSource;
 import io.github.west3436.zas.api.life.Breathing;
+import io.github.west3436.zas.api.mutation.GasMutations;
+import io.github.west3436.zas.api.mutation.HeatMutations;
 import io.github.west3436.zas.api.mutation.MutationOutcome;
 import io.github.west3436.zas.api.mutation.PinOutcome;
+import io.github.west3436.zas.api.mutation.ZonePins;
 import io.github.west3436.zas.compat.kubejs.ScriptAtmospheres;
+import io.github.west3436.zas.compat.kubejs.ScriptFires;
+import io.github.west3436.zas.compat.kubejs.ScriptGasMutations;
+import io.github.west3436.zas.compat.kubejs.ScriptHeatMutations;
+import io.github.west3436.zas.compat.kubejs.ScriptZonePins;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReference;
@@ -41,25 +52,35 @@ public final class CallTests {
     private CallTests() {}
 
     /**
-     * What a script calls {@code Atmospheres} stands in for the API's class, so it has each of its
-     * calls: one added to the API has to be added there too.
+     * What a script calls {@code Atmospheres}, {@code GasMutations}, {@code HeatMutations}, {@code
+     * ZonePins} and {@code Fires} stands in for the API's class, so it has each of its calls and
+     * constants: one added to the API has to be added there too.
      */
     @GameTest(template = "empty")
-    public static void compat_051_the_atmospheres_a_script_gets_has_every_call_of_the_apis(GameTestHelper h) {
-        Set<String> scripts = new TreeSet<>();
-        for (Method method : ScriptAtmospheres.class.getMethods()) {
-            if (method.getDeclaringClass() == ScriptAtmospheres.class) {
-                scripts.add(method.getName());
-            }
-        }
-        Set<String> api = new TreeSet<>();
-        for (Method method : Atmospheres.class.getMethods()) {
-            if (Modifier.isStatic(method.getModifiers())) {
-                api.add(method.getName());
-            }
-        }
-        h.assertValueEqual(scripts, api, "the calls a script has on Atmospheres");
+    public static void compat_051_what_a_script_gets_has_every_call_of_the_apis(GameTestHelper h) {
+        Map.of(
+                        ScriptAtmospheres.class, Atmospheres.class,
+                        ScriptGasMutations.class, GasMutations.class,
+                        ScriptHeatMutations.class, HeatMutations.class,
+                        ScriptZonePins.class, ZonePins.class,
+                        ScriptFires.class, Fires.class)
+                .forEach((scripts, api) -> h.assertValueEqual(
+                        members(scripts), members(api), "what a script has on " + api.getSimpleName()));
         h.succeed();
+    }
+
+    /** The names of a class's own public methods and fields. */
+    private static Set<String> members(Class<?> type) {
+        Set<String> names = new TreeSet<>();
+        for (Method method : type.getDeclaredMethods()) {
+            if (Modifier.isPublic(method.getModifiers())) {
+                names.add(method.getName());
+            }
+        }
+        for (Field field : type.getFields()) {
+            names.add(field.getName());
+        }
+        return names;
     }
 
     /**
@@ -139,6 +160,11 @@ public final class CallTests {
             lab.close(Probe.number("read.fires.hotspots"), 0, 0, "Fires.hotspots");
             h.assertValueEqual(Probe.noted("read.fires.isHotspot"), false, "Fires.isHotspot");
             lab.close(Probe.number("read.fires.extinguish"), 0, 0, "Fires.extinguish");
+            lab.close(
+                    Probe.number("read.fires.MAX_EXTINGUISH_BLOCKS"),
+                    Fires.MAX_EXTINGUISH_BLOCKS,
+                    0,
+                    "Fires.MAX_EXTINGUISH_BLOCKS");
         }
         h.succeed();
     }
@@ -187,6 +213,51 @@ public final class CallTests {
             h.assertValueEqual(Probe.noted("unpin.done"), true, "ZonePins.unpin");
         }
         h.succeed();
+    }
+
+    /**
+     * A script's callback for a change's answer throws: the change stands, and KubeJS's console names
+     * the call, the source, the script and its line, at most once a minute. One whose error the
+     * script handles itself logs nothing.
+     */
+    @GameTest(template = "empty")
+    public static void nfr_013_a_script_callback_that_throws_is_logged(GameTestHelper h) {
+        FaultLog log = new FaultLog();
+        try (Lab lab = new Lab(h, 13)) {
+            lab.room(0, Lab.AIR);
+            Pig pig = lab.mob(EntityType.PIG, 0);
+            double before = lab.zone(2, 2, 2).mixture().moles(CO2);
+            KubeJsFaults.aMinutePasses();
+            Probe.forget("callback.");
+            for (int i = 0; i < 2; i++) {
+                Probe.task("callbackThrows").run(lab.level, lab.abs(2, 2, 2), lab.abs(2, 20, 2), pig);
+            }
+            lab.ticks(4);
+            lab.close(lab.zone(2, 2, 2).mixture().moles(CO2) - before, 4, 1e-9, "the gas the script added");
+            h.assertValueEqual(Probe.noted("callback.handled"), true, "whether the script got its own error");
+        } catch (RuntimeException e) {
+            log.close();
+            throw e;
+        }
+        // The console hears of it at the end of the game tick.
+        h.runAfterDelay(1, () -> {
+            try (log) {
+                for (String call : List.of(
+                        "GasMutations.add", "HeatMutations.add", "ZonePins.pin", "ZonePins.unpin", "Fires.ignite")) {
+                    List<String> lines =
+                            log.by(KubeJsFaults.KUBEJS, "Callback of " + call + " for zas_kubejs:broken failed");
+                    h.assertValueEqual(lines.size(), 1, "errors in KubeJS's console for " + call + ": " + log.all());
+                    h.assertTrue(
+                            lines.get(0).contains("calls.js#") && lines.get(0).contains("this callback is broken"),
+                            "the console's line doesn't name the script and what it threw: " + lines.get(0));
+                }
+                h.assertValueEqual(
+                        log.by(KubeJsFaults.KUBEJS, "zas_kubejs:handled"),
+                        List.of(),
+                        "errors in KubeJS's console for the one the script handles");
+            }
+            h.succeed();
+        });
     }
 
     /**
