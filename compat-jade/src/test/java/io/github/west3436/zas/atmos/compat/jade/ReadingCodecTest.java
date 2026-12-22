@@ -31,6 +31,19 @@ class ReadingCodecTest {
 
     private static final Reading HEATER = Reading.of(new Reading.Row(Reading.Lead.BODY, Float.NaN, 295F));
 
+    private static final Reading MINER = new Reading(
+            List.of(new Reading.Row(Reading.Lead.BODY, 87F, Float.NaN)), List.of(), Reading.Output.of("zas:nitrogen"));
+
+    private static final Reading TEG = new Reading(
+            List.of(new Reading.Row(Reading.Lead.HOT, 480F, 650F), new Reading.Row(Reading.Lead.COLD, 210F, 250F)),
+            List.of(),
+            Reading.Output.power(Double.NaN, 231.5));
+
+    private static final Reading TURBINE = new Reading(
+            List.of(new Reading.Row(Reading.Lead.IN, 900F, 1200F), new Reading.Row(Reading.Lead.OUT, 101F, Float.NaN)),
+            List.of(),
+            Reading.Output.power(3150, 1800));
+
     /** The longest the adapter makes: a tank with the longest id, holding four gases with long ids. */
     private static final Reading LARGEST = new Reading(
             List.of(new Reading.Row(Reading.Lead.ITEM, "zas_atmos:emergency_oxygen_tank", 1013.25F, 293.15F)),
@@ -42,7 +55,7 @@ class ReadingCodecTest {
 
     @Test
     void compat_030_every_kind_of_reading_comes_back_as_it_went() {
-        for (Reading reading : List.of(PIPE, FILTER, ELECTROLYZER, HEATER, LARGEST)) {
+        for (Reading reading : List.of(PIPE, FILTER, ELECTROLYZER, HEATER, MINER, TEG, TURBINE, LARGEST)) {
             assertEquals(Optional.of(reading), ReadingCodec.decode(ReadingCodec.encode(reading)));
         }
     }
@@ -60,7 +73,7 @@ class ReadingCodecTest {
 
     @Test
     void compat_030_a_reading_is_a_few_dozen_bytes() {
-        assertEquals(45, ReadingCodec.encode(PIPE).length);
+        assertEquals(46, ReadingCodec.encode(PIPE).length);
         assertTrue(ReadingCodec.encode(LARGEST).length < 200, "the largest reading");
     }
 

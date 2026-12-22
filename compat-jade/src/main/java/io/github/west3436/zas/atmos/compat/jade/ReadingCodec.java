@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * A reading as the bytes Jade carries from the server to the client: a pipe of standard air is 45
+ * A reading as the bytes Jade carries from the server to the client: a pipe of standard air is 46
  * of them, and the largest reading under 200. Jade sends them in its own packet, with its own limit
  * on how often, so the adapter has no packet of its own.
  */
@@ -37,6 +37,13 @@ final class ReadingCodec {
             for (Reading.Share share : reading.shares()) {
                 out.writeUTF(share.gas());
                 out.writeFloat(share.fraction());
+            }
+            Reading.Output output = reading.output();
+            out.writeBoolean(!output.equals(Reading.Output.NONE));
+            if (!output.equals(Reading.Output.NONE)) {
+                out.writeUTF(output.gas());
+                out.writeFloat(output.rpm());
+                out.writeFloat(output.fePerTick());
             }
         } catch (IOException e) {
             // Writing to memory doesn't fail.
@@ -74,7 +81,10 @@ final class ReadingCodec {
             for (int i = 0; i < shareCount; i++) {
                 shares.add(new Reading.Share(in.readUTF(), in.readFloat()));
             }
-            return in.available() == 0 ? Optional.of(new Reading(rows, shares)) : Optional.empty();
+            Reading.Output output = in.readBoolean()
+                    ? new Reading.Output(in.readUTF(), in.readFloat(), in.readFloat())
+                    : Reading.Output.NONE;
+            return in.available() == 0 ? Optional.of(new Reading(rows, shares, output)) : Optional.empty();
         } catch (IOException | IllegalArgumentException e) {
             return Optional.empty();
         }
