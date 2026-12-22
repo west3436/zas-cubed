@@ -1,9 +1,13 @@
 package io.github.west3436.zas.compat.sable.gametest;
 
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
+import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import io.github.west3436.ss13.api.label.Labelled;
 import io.github.west3436.ss13.device.DeviceTicker;
+import io.github.west3436.zas.atmos.controller.AreaAirControllerBlockEntity;
+import io.github.west3436.zas.atmos.controller.CentralClaims;
+import io.github.west3436.zas.atmos.controller.CentralControllerBlock;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
 import io.github.west3436.zas.atmos.filter.FilterBlockEntity;
 import io.github.west3436.zas.atmos.inline.InlineDeviceBlock;
@@ -16,10 +20,13 @@ import io.github.west3436.zas.atmos.pipe.PipeNetwork;
 import io.github.west3436.zas.atmos.pipe.PipeNodeEntity;
 import io.github.west3436.zas.atmos.registry.AtmosBlocks;
 import io.github.west3436.zas.atmos.valve.ValveBlock;
+import io.github.west3436.zas.atmos.vent.VentBlockEntity;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -64,6 +71,87 @@ public final class SableTurnTests {
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void cont_156_a_ship_taken_apart_three_quarters_round_keeps_its_pipes(GameTestHelper h) {
         takenApart(h, 14, Rotation.COUNTERCLOCKWISE_90);
+    }
+
+    /**
+     * A ship whose box reaches round part of the dock, assembled from its blocks alone: its area air
+     * controller follows its own vent on board, and keeps its link to the dock's vent and its place
+     * under the dock's central controller, which stay where they are (API-070). So do they when the
+     * ship is taken apart where it stood.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void api_070_a_ship_keeps_its_links_to_the_dock(GameTestHelper h) {
+        Deck d = new Deck(h, h.getLevel(), 31);
+        d.clear();
+        // The ship: a floor along the box's north side, an arm along its west side and a mast at its end.
+        List<BlockPos> ship = new ArrayList<>();
+        for (int i = 0; i <= 4; i++) {
+            ship.add(d.abs(i, 0, 0));
+            ship.add(d.abs(0, 0, i));
+        }
+        for (int y = 1; y <= 4; y++) {
+            ship.add(d.abs(0, y, 4));
+        }
+        ship.add(d.abs(1, 1, 0));
+        ship.forEach(p -> d.level.setBlockAndUpdate(p, Deck.STONE));
+        BlockPos controller = d.abs(1, 1, 1);
+        d.level.setBlockAndUpdate(controller, facing(AtmosBlocks.AREA_AIR_CONTROLLER.get(), Direction.SOUTH));
+        BlockPos vent = d.abs(4, 1, 0);
+        d.level.setBlockAndUpdate(vent, facing(AtmosBlocks.VENT.get(), Direction.UP));
+        ship.add(controller);
+        ship.add(vent);
+        // The dock's, inside the box round the ship and not part of it.
+        BlockPos dockVent = d.abs(4, 1, 3);
+        d.level.setBlockAndUpdate(dockVent, facing(AtmosBlocks.VENT.get(), Direction.UP));
+        BlockPos central = d.abs(2, 1, 3);
+        List<BlockPos> console = CentralControllerBlock.parts(central, Direction.SOUTH);
+        for (int i = 0; i < console.size(); i++) {
+            d.level.setBlockAndUpdate(
+                    console.get(i),
+                    CentralControllerBlock.part(
+                            facing(AtmosBlocks.CENTRAL_ATMOS_CONTROLLER.get(), Direction.SOUTH), i));
+        }
+        List.of(controller, vent, dockVent, central).forEach(p -> loaded(d.level, p));
+        AreaAirControllerBlockEntity c = (AreaAirControllerBlockEntity) d.level.getBlockEntity(controller);
+        c.toggleLink(vent);
+        c.toggleLink(dockVent);
+        CentralClaims claims = CentralClaims.of(d.level);
+        h.assertTrue(claims.claim(controller, central), "the dock's central controller doesn't take the ship's");
+
+        ServerSubLevel sub = SubLevelAssemblyHelper.assembleBlocks(
+                d.level, d.abs(0, 0, 0), ship, new BoundingBox3i(d.abs(0, 0, 0), d.abs(4, 4, 4)));
+        BlockPos aboard = Deck.onBoard(sub, 1, 1, 1);
+        BlockPos ventAboard = Deck.onBoard(sub, 4, 1, 0);
+        h.assertTrue(d.level.getBlockEntity(dockVent) instanceof VentBlockEntity, "the dock's vent went with the ship");
+        h.assertValueEqual(links(d, aboard), Set.of(ventAboard, dockVent), "the links on board");
+        h.assertValueEqual(
+                claims.centralOf(aboard), Optional.of(central), "the central controller of the one on board");
+
+        // Taken apart where it stood.
+        SubLevelAssemblyHelper.AssemblyTransform back = new SubLevelAssemblyHelper.AssemblyTransform(
+                Deck.onBoard(sub, 0, 0, 0), d.abs(0, 0, 0), 0, Rotation.NONE, d.level);
+        SubLevelAssemblyHelper.moveBlocks(
+                d.level,
+                back,
+                ship.stream()
+                        .map(p -> p.subtract(d.origin))
+                        .map(p -> Deck.onBoard(sub, p.getX(), p.getY(), p.getZ()))
+                        .toList());
+        d.container().processSubLevelRemovals();
+        h.assertValueEqual(links(d, controller), Set.of(vent, dockVent), "the links back at the dock");
+        h.assertValueEqual(
+                claims.centralOf(controller), Optional.of(central), "the central controller back at the dock");
+        claims.releaseAll(central);
+        h.succeed();
+    }
+
+    /** What the area air controller at a position links, after a step, at which it forgets what isn't there. */
+    private static Set<BlockPos> links(Deck d, BlockPos controller) {
+        loaded(d.level, controller);
+        AreaAirControllerBlockEntity c = (AreaAirControllerBlockEntity) d.level.getBlockEntity(controller);
+        d.tick();
+        c.step();
+        return c.links();
     }
 
     private static void takenApart(GameTestHelper h, int index, Rotation rotation) {

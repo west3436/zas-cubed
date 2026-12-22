@@ -57,17 +57,21 @@ public final class MovedDevices {
         CentralClaims fromClaims = CentralClaims.of(from);
         Set<BlockPos> claimed = new LinkedHashSet<>();
         for (BlockEntity be : blockEntities(to, box)) {
+            // Also one that stood here already: as with links, it follows a controller that moved.
+            if (be instanceof FirelockLogic.Holder f) {
+                f.firelock().rebase(rebase);
+            }
             BlockPos was = unmap(d, be.getBlockPos());
+            if (!e.moved(was)) {
+                continue; // it stood here already, inside the box around the blocks that came (API-070)
+            }
             if (be instanceof AreaAirControllerBlockEntity) {
                 ZonePins.unpin(from, AreaAirControllerBlockEntity.owner(was));
                 claimed.add(was);
             } else if (be instanceof CentralControllerBlockEntity) {
                 CentralChunks.hold(from, was, false);
                 claimed.addAll(fromClaims.claimedBy(was));
-            } else if (be instanceof FirelockLogic.Holder f) {
-                f.firelock().rebase(rebase);
-            }
-            if (be instanceof AirlockBlockEntity) {
+            } else if (be instanceof AirlockBlockEntity) {
                 AirlockBlock.resumeClosing(to, be.getBlockPos());
             }
         }

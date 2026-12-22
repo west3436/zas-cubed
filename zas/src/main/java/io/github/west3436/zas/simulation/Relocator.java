@@ -52,6 +52,10 @@ public final class Relocator {
     private static final class Move {
         final RelocationTicket ticket;
         final DimensionAtmos source;
+        /** The blocks that move, or null for the ticket's whole box. */
+        @Nullable
+        final Relocation.Blocks blocks;
+
         final long openedAt;
         State state = State.BEGINNING;
         Set<ZoneId> left = Set.of();
@@ -69,10 +73,16 @@ public final class Relocator {
         int waiting;
         final Map<ZoneId, ZoneId> moved = new LinkedHashMap<>();
 
-        Move(RelocationTicket ticket, DimensionAtmos source, long openedAt) {
+        Move(RelocationTicket ticket, DimensionAtmos source, @Nullable Relocation.Blocks blocks, long openedAt) {
             this.ticket = ticket;
             this.source = source;
+            this.blocks = blocks;
             this.openedAt = openedAt;
+        }
+
+        /** Whether the block that was at a position in the ticket's box is one that moves (API-070). */
+        boolean takes(BlockPos pos) {
+            return blocks == null || blocks.contains(pos.asLong());
         }
     }
 
@@ -93,7 +103,7 @@ public final class Relocator {
     /**
      * Starts a move that takes only some of the box's blocks: a room inside the box goes only if the
      * blocks that move close it in, and one that stays never stops the move, even paused or on another
-     * mover's ticket.
+     * mover's ticket. {@link BlocksMovedEvent#moved} is true only for those blocks (API-070).
      *
      * @param moving the blocks that move, all in the box, or null for the whole box
      */
@@ -106,7 +116,7 @@ public final class Relocator {
         DimensionAtmos d = service.dimensionFor(level);
         CompletableFuture<RelocationResult> begun = new CompletableFuture<>();
         RelocationTicket ticket = new RelocationTicket(level, box, destination, mover, nextTicket++, begun);
-        Move m = new Move(ticket, d, level.getServer().getTickCount());
+        Move m = new Move(ticket, d, moving, level.getServer().getTickCount());
         if (destination != null) {
             m.plannedLevel = destination.level();
             m.plannedBox = destination.map(box);
@@ -176,9 +186,9 @@ public final class Relocator {
         if (!allLoaded(m.source, ticket.box()) || !allLoaded(target, to)) {
             return done(RelocationOutcome.UNLOADED);
         }
-        ApiEvents.post(new BlocksMovedEvent(ticket.level(), ticket.box(), destination, ticket.mover()));
+        ApiEvents.post(new BlocksMovedEvent(ticket.level(), ticket.box(), m::takes, destination, ticket.mover()));
         // SS13 Framework's stored areas go with the blocks, so a mover that hands over here doesn't
-        // move them itself.
+        // move them itself. It takes only a box, so an area wholly inside goes even if its blocks stay.
         Areas.moved(
                 ticket.level(),
                 ticket.box(),
