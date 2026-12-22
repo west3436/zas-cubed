@@ -13,6 +13,7 @@ import io.github.west3436.zas.engine.scheduler.ZoneView;
 import io.github.west3436.zas.life.HazardType;
 import io.github.west3436.zas.life.LifeDamage;
 import io.github.west3436.zas.life.WornProtection;
+import io.github.west3436.zas.mixin.FloatingTicksAccessor;
 import io.github.west3436.zas.provider.Frame;
 import io.github.west3436.zas.provider.Frames;
 import io.github.west3436.zas.provider.PointResolver;
@@ -776,7 +777,11 @@ public final class Airflow {
         UUID id = player.getUUID();
         Vec3 flow = null;
         AirflowClass cls = AirflowClass.of(player);
-        if (!field.isEmpty() && cls != AirflowClass.IMMUNE && !exempt(player)) {
+        // Most players are far from every opening, and that is cheaper to find out than their zone.
+        if (!field.isEmpty()
+                && cls != AirflowClass.IMMUNE
+                && !exempt(player)
+                && nearOpening(level, field, player, s, cls)) {
             long zone = zoneOf(level, d, table, player.getBoundingBox().getCenter());
             if (zone != UNRESOLVED) {
                 flow = flowAt(player, field, zone, cls.threshold(), s, resistance(player));
@@ -784,6 +789,9 @@ public final class Airflow {
         }
         if (flow != null && st != null) {
             carry(st, player);
+            // Without allow-flight, a server kicks a player whose client floats for 4 s, as one held
+            // up by a flow does.
+            ((FloatingTicksAccessor) player.connection).zas$setFloatingTicks(0);
         }
         boolean was = CRAWLING.contains(id);
         if (flow == null && !was) {
@@ -794,6 +802,14 @@ public final class Airflow {
         } else {
             CRAWLING.remove(id);
         }
+    }
+
+    /** Whether an opening strong enough to move a player is within range of it, whatever its zone. */
+    private static boolean nearOpening(
+            ServerLevel level, FlowField field, ServerPlayer player, FlowSettings s, AirflowClass cls) {
+        Vec3 c = player.getBoundingBox().getCenter();
+        return !near(level, field, c, s.range(), FlowField.ANY_ZONE, cls.threshold())
+                .isEmpty();
     }
 
     /** Ends airflow in a level: tells the players who had it, and drops the field. */

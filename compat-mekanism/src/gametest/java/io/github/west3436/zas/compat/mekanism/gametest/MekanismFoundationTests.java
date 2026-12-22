@@ -7,6 +7,7 @@ import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.gas.GasProperties;
 import io.github.west3436.zas.api.gas.GasTags;
 import io.github.west3436.zas.api.gas.Millibuckets;
+import io.github.west3436.zas.compat.AdapterHooks;
 import io.github.west3436.zas.compat.ZasAdapters;
 import io.github.west3436.zas.compat.mekanism.ChemicalGases;
 import io.github.west3436.zas.compat.mekanism.ChemicalMapping;
@@ -152,14 +153,15 @@ public final class MekanismFoundationTests {
     }
 
     /**
-     * The mixin config was handed to Mixin, because Mekanism is installed, and its plugin lets its
-     * mixins apply, because the version is supported. A hook added to the config is then covered by
+     * The mixin config was handed to Mixin, because Mekanism is installed, its plugin lets its mixins
+     * apply, because the version is supported, and Mekanism has what each of them needs. A hook added to the config is then covered by
      * a GameTest of its own (MEK-003).
      */
     @GameTest(template = "empty")
     public static void mek_001_the_mixin_config_applies_to_a_supported_mekanism(GameTestHelper h) {
         h.assertTrue(MekanismMixinPlugin.loaded(), "Mixin never loaded zas.mekanism.mixins.json");
         h.assertTrue(MekanismMixinPlugin.applies(), "the plugin keeps the mixins off a supported Mekanism");
+        h.assertValueEqual(AdapterHooks.missing(MekanismVersions.MOD_ID), List.of(), "hooks Mekanism has no place for");
         h.succeed();
     }
 

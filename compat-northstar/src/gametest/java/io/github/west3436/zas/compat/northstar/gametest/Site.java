@@ -2,6 +2,7 @@ package io.github.west3436.zas.compat.northstar.gametest;
 
 import com.mojang.authlib.GameProfile;
 import io.github.west3436.zas.api.atmosphere.Atmospheres;
+import io.github.west3436.zas.api.atmosphere.ZoneInfo;
 import io.github.west3436.zas.api.gas.GasMixture;
 import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.gas.StandardAir;
@@ -177,6 +178,34 @@ final class Site implements AutoCloseable {
             settle(GasMutations.add(level, middle, new GasParcel(moles, StandardAir.TEMPERATURE), SOURCE));
         }
         h.assertTrue(Atmospheres.zoneAt(level, middle).isPresent(), "the room from " + x0 + " has no zone");
+    }
+
+    /** Builds a sealed corridor along x from the origin, one block wide and two high inside, and fills it. */
+    void corridor(int length, Map<ResourceLocation, Double> kPa) {
+        for (BlockPos p : BlockPos.betweenClosed(abs(0, 0, 0), abs(length - 1, 3, 2))) {
+            BlockPos at = p.subtract(origin);
+            boolean wall =
+                    at.getX() == 0 || at.getX() == length - 1 || at.getY() == 0 || at.getY() == 3 || at.getZ() != 1;
+            level.setBlockAndUpdate(p, wall ? STONE : NOTHING);
+        }
+        double litres = 2000.0 * (length - 2);
+        Map<ResourceLocation, Double> moles = new HashMap<>();
+        kPa.forEach((gas, p) -> moles.put(gas, moles(p) * litres / ROOM_LITRES));
+        settle(GasMutations.add(level, point(1, 1, 1), new GasParcel(moles, StandardAir.TEMPERATURE), SOURCE));
+        h.assertTrue(Atmospheres.zoneAt(level, abs(length - 2, 1, 1)).isPresent(), "the corridor has no zone");
+    }
+
+    /** Runs atmos ticks until the rooms from these two are one zone. */
+    void joined(int a, int b) {
+        for (int i = 0; i < 200; i++) {
+            tick();
+            if (Atmospheres.zoneAt(level, middle(a))
+                    .map(ZoneInfo::id)
+                    .equals(Atmospheres.zoneAt(level, middle(b)).map(ZoneInfo::id))) {
+                return;
+            }
+        }
+        throw new GameTestAssertException("the rooms from " + a + " and " + b + " didn't become one zone");
     }
 
     /** The moles of a gas at this partial pressure in a room, at 293.15 K. */

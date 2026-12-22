@@ -1,5 +1,6 @@
 package io.github.west3436.zas.atmos.compat.jade;
 
+import io.github.west3436.ss13.client.tgui.Ui;
 import io.github.west3436.zas.atmos.ZasAtmosMod;
 import io.github.west3436.zas.atmos.client.GasParts;
 import io.github.west3436.zas.atmos.gas.GasCodecs;
@@ -29,8 +30,8 @@ import snownee.jade.api.ui.IElementHelper;
  *
  * <p>A row is an icon and a pressure, then a thermometer and a temperature, in the player's units.
  * Several rows keep their numbers in columns. A single body of gas has a bar of its gases' shares
- * below, in the device windows' colours, and a line for each gas listed. There are no words but the
- * gases' names.
+ * below, in the device windows' colours, and a line for each gas listed. What a device makes comes
+ * last: a gas miner's gas, or an engine's speed and power. There are no words but the gases' names.
  */
 enum ReadoutTooltip implements IComponentProvider<BlockAccessor> {
     INSTANCE;
@@ -84,24 +85,52 @@ enum ReadoutTooltip implements IComponentProvider<BlockAccessor> {
                 tooltip.add(line);
             }
         }
-        if (reading.shares().isEmpty()) {
-            return;
+        if (!reading.shares().isEmpty()) {
+            tooltip.add(new ShareBar(reading.shares()));
         }
-        tooltip.add(new ShareBar(reading.shares()));
         for (Reading.Share share : reading.shares()) {
             ResourceLocation gas = ResourceLocation.tryParse(share.gas());
             if (gas == null) {
                 continue;
             }
-            tooltip.add(List.of(
-                    new Swatch(GasParts.colour(share.gas())),
-                    elements.spacer(GAP, ICON),
-                    elements.text(GasCodecs.name(gas)),
-                    elements.spacer(WIDE_GAP, ICON)));
+            List<IElement> line = new ArrayList<>(gas(elements, gas));
+            line.add(elements.spacer(WIDE_GAP, ICON));
+            tooltip.add(line);
             Component percent =
                     Component.translatable("gui.zas_atmos.device.percent", ReadoutText.percent(share.fraction()));
             tooltip.append(elements.text(percent).align(IElement.Align.RIGHT));
         }
+        draw(tooltip, elements, reading.output());
+    }
+
+    /** What a device makes: its gas, or its speed and power, whose units say what they are. */
+    private static void draw(ITooltip tooltip, IElementHelper elements, Reading.Output output) {
+        ResourceLocation gas = output.hasGas() ? ResourceLocation.tryParse(output.gas()) : null;
+        if (gas != null) {
+            tooltip.add(gas(elements, gas));
+        }
+        List<IElement> line = new ArrayList<>(3);
+        if (output.hasSpeed()) {
+            line.add(elements.text(Component.translatable("gui.zas_atmos.device.rpm", Math.round(output.rpm()))));
+        }
+        if (output.hasPower()) {
+            if (!line.isEmpty()) {
+                line.add(elements.spacer(WIDE_GAP, ICON));
+            }
+            line.add(elements.text(
+                    Component.translatable("gui.zas_atmos.device.fe_per_tick", Math.round(output.fePerTick()))));
+        }
+        if (!line.isEmpty()) {
+            tooltip.add(line);
+        }
+    }
+
+    /** A gas's colour and name. */
+    private static List<IElement> gas(IElementHelper elements, ResourceLocation gas) {
+        return List.of(
+                new Swatch(GasParts.colour(gas.toString())),
+                elements.spacer(GAP, ICON),
+                elements.text(GasCodecs.name(gas)));
     }
 
     /**
@@ -141,6 +170,9 @@ enum ReadoutTooltip implements IComponentProvider<BlockAccessor> {
                 Item item = item(row.id());
                 yield item == null ? elements.sprite(PRESSURE, ICON, ICON) : elements.smallItem(new ItemStack(item));
             }
+            // The colours of the two words in the generator's own window.
+            case HOT -> new Swatch(Ui.ORANGE);
+            case COLD -> new Swatch(Ui.BLUE);
         };
     }
 

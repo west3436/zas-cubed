@@ -9,6 +9,7 @@ import io.github.west3436.zas.atmos.gauge.GaugeBlock;
 import io.github.west3436.zas.atmos.gauge.GaugeBlockEntity;
 import io.github.west3436.zas.atmos.gear.GasTankItem;
 import io.github.west3436.zas.atmos.holder.TankHolderBlockEntity;
+import io.github.west3436.zas.atmos.inline.InlineDeviceBlock;
 import io.github.west3436.zas.atmos.inline.InlineDeviceEntity;
 import io.github.west3436.zas.atmos.pipe.PipeBlockEntity;
 import io.github.west3436.zas.atmos.pipe.PipeNodeEntity;
@@ -17,6 +18,9 @@ import io.github.west3436.zas.atmos.registry.AtmosBlocks;
 import io.github.west3436.zas.atmos.registry.AtmosItems;
 import io.github.west3436.zas.atmos.tank.LargeTankBlock;
 import io.github.west3436.zas.atmos.tank.LargeTankBlockEntity;
+import io.github.west3436.zas.atmos.teg.CirculatorBlockEntity;
+import io.github.west3436.zas.atmos.teg.TegBlock;
+import io.github.west3436.zas.atmos.teg.TegBlockEntity;
 import io.github.west3436.zas.atmos.ttv.TransferValveBlockEntity;
 import io.github.west3436.zas.atmos.vent.VentBlockEntity;
 import java.nio.charset.StandardCharsets;
@@ -25,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.ByteArrayTag;
@@ -407,6 +412,50 @@ public final class JadeReadoutTests {
         double kpa = device.hydrogen().network().gas().pressure();
         row(h, reading.rows().get(1), Reading.Lead.GAS, "zas:hydrogen", kpa, 300, "the hydrogen outlet");
         h.assertTrue(reading.shares().isEmpty(), "the electrolyzer lists gases");
+        s.clear();
+        h.succeed();
+    }
+
+    /**
+     * A TEG core that is on reads its hot and its cold stream as they come in, the hot one first
+     * whichever side it is on, and the power it makes. One that is off reads nothing, and a stream with
+     * no gas has no row.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void a_teg_core_reads_its_streams_and_its_power_while_on(GameTestHelper h) {
+        Spot s = new Spot(h, 13);
+        s.clear();
+        // Facing north, its sides are west and east; a circulator on each passes gas south.
+        BlockState core = AtmosBlocks.TEG.get().defaultBlockState().setValue(TegBlock.FACING, Direction.NORTH);
+        BlockState side =
+                AtmosBlocks.CIRCULATOR.get().defaultBlockState().setValue(InlineDeviceBlock.FACING, Direction.SOUTH);
+        TegBlockEntity teg = s.place(4, 1, 3, core, TegBlockEntity.class);
+        CirculatorBlockEntity cold = s.place(3, 1, 3, side, CirculatorBlockEntity.class);
+        CirculatorBlockEntity hot = s.place(5, 1, 3, side, CirculatorBlockEntity.class);
+        BlockPos pos = teg.getBlockPos();
+        h.assertTrue(JadeProbe.asks(s.level, pos), "a client wouldn't ask about a TEG core");
+        teg.step();
+        h.assertTrue(JadeProbe.silent(s.level, pos), "a core that is off has a reading");
+
+        teg.setOn(true);
+        teg.step();
+        Reading reading = JadeProbe.reading(s.level, pos);
+        h.assertTrue(reading.rows().isEmpty(), "a core with no gas reads " + reading.rows());
+        h.assertValueEqual(reading.output(), Reading.Output.power(Double.NaN, 0), "the output of a core with no gas");
+
+        cold.inlet().network().gas().add(new GasParcel(Map.of(Spot.N2, 20.0), 250));
+        hot.inlet().network().gas().add(new GasParcel(Map.of(Spot.N2, 20.0), 600));
+        teg.step();
+        reading = JadeProbe.reading(s.level, pos);
+        h.assertValueEqual(reading.rows().size(), 2, "the core's rows");
+        GasStore hotGas = hot.inlet().network().gas();
+        GasStore coldGas = cold.inlet().network().gas();
+        row(h, reading.rows().get(0), Reading.Lead.HOT, "", hotGas.pressure(), 600, "the hot stream");
+        row(h, reading.rows().get(1), Reading.Lead.COLD, "", coldGas.pressure(), 250, "the cold stream");
+        h.assertTrue(teg.powerPerTick() > 0, "the core made no power");
+        same(h, reading.output().fePerTick(), teg.powerPerTick(), "the core's FE/t");
+        h.assertFalse(reading.output().hasSpeed() || reading.output().hasGas(), "the core reads a speed or a gas");
+        h.assertTrue(reading.shares().isEmpty(), "the core lists gases");
         s.clear();
         h.succeed();
     }

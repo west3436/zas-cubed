@@ -4,12 +4,14 @@ import io.github.west3436.ss13.compat.Adapters;
 import io.github.west3436.ss13.compat.Adapters.State;
 import io.github.west3436.ss13.compat.Adapters.Status;
 import io.github.west3436.zas.api.environment.AmbientSeeds;
+import io.github.west3436.zas.compat.AdapterHooks;
 import io.github.west3436.zas.compat.ZasAdapters;
 import io.github.west3436.zas.compat.aeronautics.AeroSettings;
 import io.github.west3436.zas.compat.aeronautics.AeronauticsCompat;
 import io.github.west3436.zas.compat.aeronautics.AeronauticsVersions;
 import io.github.west3436.zas.compat.aeronautics.SableSeed;
 import io.github.west3436.zas.compat.aeronautics.mixin.AeronauticsMixinPlugin;
+import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.fml.config.ModConfigs;
@@ -68,6 +70,7 @@ public final class AeroGateTests {
         h.assertTrue(AeronauticsCompat.isActive(), "the adapter says it never started");
         h.assertTrue(AeronauticsMixinPlugin.loaded(), "Mixin never loaded the adapter's config");
         h.assertTrue(AeronauticsMixinPlugin.applies(), "the plugin keeps the hook from applying");
+        h.assertValueEqual(AdapterHooks.missing(AeronauticsVersions.MOD_ID), List.of(), "hooks Sable has no place for");
         h.assertTrue(ModConfigs.getFileMap().containsKey(AeroSettings.FILE), "its config file isn't registered");
         h.assertTrue(
                 AmbientSeeds.registered().stream().anyMatch(r -> r.id().equals(SableSeed.ID)),
