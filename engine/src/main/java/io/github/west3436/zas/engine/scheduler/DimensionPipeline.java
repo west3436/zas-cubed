@@ -624,12 +624,15 @@ public final class DimensionPipeline {
         boolean prefetching = true;
         for (GasOp op : ops) {
             long target = SectionKeys.sectionOfBlockKey(op.block());
-            if (!op.triggersZone() || mirrors(target) || keys.contains(target)) {
+            if (mirrors(target) || keys.contains(target)) {
                 continue;
             }
             if (!world.isLoaded(SectionKeys.chunkOf(target))) {
                 unavailable.add(target);
                 continue;
+            }
+            if (!op.triggersZone()) {
+                continue; // it needs no classification, only to be told of an unloaded chunk (GEO-024)
             }
             keys.add(target);
             if (prefetching && overBudget.getAsBoolean()) {

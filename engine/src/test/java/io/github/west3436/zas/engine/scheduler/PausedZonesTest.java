@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.west3436.zas.engine.Ambient;
 import io.github.west3436.zas.engine.SectionKeys;
 import io.github.west3436.zas.engine.conservation.ConservationReport;
+import io.github.west3436.zas.engine.conservation.LedgerCategory;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -372,6 +373,25 @@ class PausedZonesTest {
         DimensionPipeline.Applied resumed = sim.step();
         assertEquals(0, sim.pipeline.heldBlocks().length);
         assertTrue(Arrays.binarySearch(resumed.changedChunks(), WEST) >= 0, "as it stops being held");
+    }
+
+    /** An operation that forms no zone is unresolved in an unloaded chunk too, whether or not a zone was ever near. */
+    @Test
+    void geo_024_an_operation_in_an_unloaded_chunk_is_unresolved_though_it_forms_no_zone() {
+        Sim sim = new Sim(Ambient.VACUUM).withoutHeat();
+        sim.world.room(84, 64, 1, 90, 66, 3); // in chunk (5, 0)
+        sim.add(85, 65, 2, 30, 0);
+        sim.steps(2);
+        sim.unload(SectionKeys.chunk(5, 0));
+        sim.unload(SectionKeys.chunk(10, 0));
+        sim.steps(3);
+        for (int x : new int[] {85, 165}) {
+            long seq = sim.pipeline.add(
+                    SectionKeys.block(x, 65, 2), Sim.moles(1, 0), 293.15, LedgerCategory.API, false, "test");
+            sim.addSeqs.add(seq);
+            sim.steps(2);
+            assertEquals(OpOutcome.Outcome.UNRESOLVED, sim.outcomes.get(seq).outcome(), "at x " + x);
+        }
     }
 
     /** A zone-triggering operation in a room that reaches an unloaded chunk is unresolved (GEO-024). */

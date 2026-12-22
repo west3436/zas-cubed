@@ -328,6 +328,27 @@ class HeatTest {
         }
     }
 
+    /** A room that forms beside another, in a tick a chunk elsewhere unloads in, is found through their wall. */
+    @Test
+    void links_follow_a_zone_that_forms_as_a_chunk_elsewhere_unloads() {
+        Sim sim = sim(Ambient.VACUUM, INSULATOR);
+        sim.world.set(X - 1, Y, Z, AIR).set(X, Y, Z, SOLID).set(X + 1, Y, Z, AIR);
+        sim.world.set(80 + X, Y, Z, AIR); // in chunk (5, 0), so sections of (6, 0) are mirrored too
+        add(sim, X - 1, Y, Z, 30, 400);
+        add(sim, X + 1, Y, Z, 30, 400);
+        add(sim, 80 + X, Y, Z, 30, 400);
+        sim.steps(3);
+        sim.pipeline.reset(SectionKeys.block(X + 1, Y, Z), -1, "test");
+        sim.steps(2);
+        assertNull(sim.zoneAt(X + 1, Y, Z), "the room wasn't reset");
+        HeatCaches.assertFresh(sim, "after the reset");
+        sim.unload(SectionKeys.chunk(6, 0));
+        add(sim, X + 1, Y, Z, 30, 400);
+        sim.step();
+        assertNotNull(sim.zoneAt(X + 1, Y, Z), "the room didn't form again");
+        HeatCaches.assertFresh(sim, "after the unload");
+    }
+
     /** A block changing in one of 64 rooms has only the links into its section resolved again. */
     @Test
     void a_change_resolves_only_the_links_of_the_rooms_around_it() {

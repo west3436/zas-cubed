@@ -134,7 +134,10 @@ final class Conduction implements MembershipListener {
 
     private void cellMoved(long cell, Zone zone) {
         dirty.add(zone.id());
-        long section = SectionKeys.sectionOfBlockKey(naming.position(cell));
+        sectionMoved(SectionKeys.sectionOfBlockKey(naming.position(cell)));
+    }
+
+    private void sectionMoved(long section) {
         if (section != lastMoved || movedSections.isEmpty()) {
             movedSections.add(section);
             lastMoved = section;
@@ -176,8 +179,7 @@ final class Conduction implements MembershipListener {
 
     /** The chunk of a section in the mirror loaded or unloaded this tick. */
     void sectionLoadingChanged(long key) {
-        movedSections.add(key);
-        membershipChanged = true;
+        sectionMoved(key);
     }
 
     /** The zone pairs that exchanged heat in the last tick, {@code {a, b}} with a < b. */
