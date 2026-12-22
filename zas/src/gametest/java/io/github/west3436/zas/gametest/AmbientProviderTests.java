@@ -146,7 +146,7 @@ public final class AmbientProviderTests {
     }
 
     /** Collects what a class logs as warnings and as errors while it is open. */
-    private static final class Warnings extends AbstractAppender implements AutoCloseable {
+    static final class Warnings extends AbstractAppender implements AutoCloseable {
         final List<String> messages = new CopyOnWriteArrayList<>();
         final List<String> errors = new CopyOnWriteArrayList<>();
         private final org.apache.logging.log4j.core.Logger logger;

@@ -234,6 +234,14 @@ public final class FluidBridgeTests {
                 fluids.fill(new FluidStack(TestFluids.liquidOxygen(), 100), EXECUTE), 0, "liquid oxygen taken");
         h.assertTrue(pipe.network().gas().isEmpty(), "the pipe holds something it refused");
 
+        // An empty pipe has no temperature of its own, and still says how much it would take: a mod
+        // that reads no room there never fills it.
+        h.assertValueEqual(
+                fluids.getTankCapacity(0),
+                fluids.fill(new FluidStack(TestFluids.oxygen(), Integer.MAX_VALUE), SIMULATE),
+                "the empty pipe's capacity, mB");
+        h.assertTrue(fluids.getTankCapacity(0) > 100, "the empty pipe has no room");
+
         FluidStack oxygen = new FluidStack(TestFluids.oxygen(), 100);
         h.assertValueEqual(fluids.fill(oxygen, SIMULATE), 100, "a simulated fill's answer");
         h.assertTrue(pipe.network().gas().isEmpty(), "a simulated fill changed the pipe");

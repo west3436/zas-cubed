@@ -10,8 +10,8 @@ import io.github.west3436.ss13.device.RedstoneControl;
 import io.github.west3436.ss13.device.RedstoneControlled;
 import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.mutation.GasMutations;
-import io.github.west3436.zas.api.relocation.Relocations;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
+import io.github.west3436.zas.atmos.gas.GasFate;
 import io.github.west3436.zas.atmos.pipe.GasHandlers;
 import io.github.west3436.zas.atmos.pipe.PipeHost;
 import io.github.west3436.zas.atmos.pipe.PipeNode;
@@ -19,6 +19,7 @@ import io.github.west3436.zas.atmos.pipe.PipeNodeEntity;
 import io.github.west3436.zas.atmos.pipe.PipePort;
 import io.github.west3436.zas.atmos.pipe.PipeVolumes;
 import io.github.west3436.zas.atmos.power.PoweredPart;
+import io.github.west3436.zas.atmos.power.StepPayment;
 import io.github.west3436.zas.atmos.registry.AtmosSounds;
 import java.util.List;
 import java.util.function.Supplier;
@@ -47,8 +48,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>It is an area air controller's part, powered through its zone or a multitool link like a vent:
  * in the gas-handling group (CONT-064) unless it says otherwise. It draws {@link #drawWhenOn()} FE/t
- * while it is on (CONT-065) and works only on power that was paid for, so the lease it holds while
- * off doesn't run it for free.
+ * while it is on (CONT-065) and works only in the steps that were paid for ({@link StepPayment}).
  *
  * <p>A device extends this, gives {@link #work} and {@link #drawWhenOn}, and opens a menu that
  * extends {@link InlineDeviceMenu}.
@@ -60,6 +60,7 @@ public abstract class InlineDeviceEntity extends AtmosDevice
 
     private final PipePort[] ports;
     private final DevicePower power;
+    private final StepPayment payment;
     private final RedstoneControl redstone = new RedstoneControl(this);
     private boolean on;
     private boolean unloading;
@@ -107,6 +108,7 @@ public abstract class InlineDeviceEntity extends AtmosDevice
             PowerPriority priority) {
         super(type, pos, state);
         power = new DevicePower(channel, priority, this::currentDraw, this::now);
+        payment = new StepPayment(power);
         ports = new PipePort[portCount];
         for (int i = 0; i < portCount; i++) {
             int index = i;
@@ -209,17 +211,20 @@ public abstract class InlineDeviceEntity extends AtmosDevice
 
     /** Whether it is running: on, let run by its redstone setting (CONT-170), with power to run on. */
     public boolean running() {
-        return on && redstone.allows() && paid();
+        return on && redstone.allows() && payment.powered();
+    }
+
+    /**
+     * Whether this step's work is paid for; asked once each step. A device that needs no power
+     * overrides it, as it does {@link #running()}.
+     */
+    protected boolean paidStep() {
+        return payment.spend();
     }
 
     @Override
     public RedstoneControl redstone() {
         return redstone;
-    }
-
-    /** Whether it has power to run on: paid for, or any power at all when it is set to draw nothing. */
-    private boolean paid() {
-        return power.paidFor() || (drawWhenOn() == 0 && power.isPowered());
     }
 
     /** What it draws now: nothing while it is off or redstone holds it (CONT-172). */
@@ -292,7 +297,12 @@ public abstract class InlineDeviceEntity extends AtmosDevice
     protected final void atmosTick(ServerLevel level) {
         redstone.read();
         boolean running = running();
-        status = running ? work(level) : InlineStatus.OFF;
+        boolean paid = paidStep();
+        if (!running) {
+            status = InlineStatus.OFF;
+        } else if (paid) { // or it stays as it was, moving nothing
+            status = work(level);
+        }
         if (!isRemoved()) {
             showRunning(level, running && showsRunning(status));
         }
@@ -369,14 +379,15 @@ public abstract class InlineDeviceEntity extends AtmosDevice
     /** Removed from the world, it releases each port's share into its cell (CONT-009). */
     @Override
     public void setRemoved() {
-        if (!unloading
-                && level instanceof ServerLevel server
-                && !Relocations.isMoving(server, worldPosition)) { // a mover carries it (CONT-156)
+        if (!unloading && level instanceof ServerLevel server) {
             for (PipePort p : ports) {
-                GasParcel share = p.detach();
-                if (!share.isEmpty()) {
-                    GasMutations.add(server, Vec3.atCenterOf(worldPosition), share, PipeNodeEntity.RELEASE);
-                }
+                GasFate.RELEASED.settle(
+                        server,
+                        worldPosition,
+                        p.detach(),
+                        p.stored()::set,
+                        Vec3.atCenterOf(worldPosition),
+                        PipeNodeEntity.RELEASE);
             }
         }
         super.setRemoved();

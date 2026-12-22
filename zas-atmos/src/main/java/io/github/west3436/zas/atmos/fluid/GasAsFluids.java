@@ -4,6 +4,7 @@ import io.github.west3436.zas.api.capability.IGasHandler;
 import io.github.west3436.zas.api.gas.GasMixture;
 import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.gas.GasPurity;
+import io.github.west3436.zas.api.gas.Millibuckets;
 import io.github.west3436.zas.atmos.config.AtmosServerConfig;
 import java.util.ArrayList;
 import java.util.List;
@@ -192,8 +193,10 @@ final class GasAsFluids implements IFluidHandler {
             if (gas == null) {
                 return 0;
             }
-            GasParcel probe =
-                    new GasParcel(Map.of(gas, PROBE_MOLES), store.contents().temperature());
+            // An empty store has no temperature, so what goes in first is measured as it would arrive.
+            GasMixture in = store.contents();
+            double temperature = in.totalMoles() > 0 ? in.temperature() : Millibuckets.STANDARD_TEMPERATURE;
+            GasParcel probe = new GasParcel(Map.of(gas, PROBE_MOLES), temperature);
             long room = FluidGases.wholeMillibuckets(
                     store.fill(probe, IGasHandler.Action.SIMULATE).moles(gas));
             long capacity = (held == null ? 0 : held.millibuckets()) + room;
