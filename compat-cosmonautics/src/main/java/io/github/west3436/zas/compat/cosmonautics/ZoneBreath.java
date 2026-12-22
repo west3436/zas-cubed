@@ -51,7 +51,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * <p><b>Client.</b> Cosmonautics' listener also runs on the client, where it would drain the local
  * player's air bar between the server's updates. So the server sends each player whether this
  * gives it a breath ({@link ZoneBreathPayload}), when that changes, and on the client this does the
- * same for the local player with that answer.
+ * same for the local player with that answer, until it leaves the server ({@code ZoneBreathClient}).
  */
 final class ZoneBreath {
     /** What each player was last sent. Server thread. */
@@ -131,6 +131,21 @@ final class ZoneBreath {
 
     /** The server's answer for the local player. */
     static void received(ZoneBreathPayload payload, IPayloadContext context) {
-        context.enqueueWork(() -> localGrants = payload.grants());
+        context.enqueueWork(() -> answered(payload.grants()));
+    }
+
+    /** Takes the server's answer. Client thread. */
+    static void answered(boolean grants) {
+        localGrants = grants;
+    }
+
+    /** The server's last answer, or false before any. Client thread. */
+    static boolean localGrants() {
+        return localGrants;
+    }
+
+    /** The client has left the server, and its answer goes with it. Client thread. */
+    static void clientLeft() {
+        localGrants = false;
     }
 }

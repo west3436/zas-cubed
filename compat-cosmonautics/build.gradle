@@ -83,9 +83,16 @@ dependencies {
     gametestCompileOnly project(':engine')
 
     releaseJar project(':dist')
+
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 neoForge {
+    // Unit tests of what the client keeps. Minecraft's classes are on the test classpath, but the game
+    // is never bootstrapped and Cosmonautics isn't there.
+    addModdingDependenciesTo(sourceSets.test)
     addModdingDependenciesTo(sourceSets.gametest)
     addModdingDependenciesTo(sourceSets.gametestRun)
     runs {
@@ -128,4 +135,9 @@ tasks.matching { it.name == 'runAdapterGameTestServer' }.configureEach {
         delete layout.buildDirectory.dir('adapterRun/world')
         delete layout.buildDirectory.dir('adapterRun/logs')
     }
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    testLogging.exceptionFormat = 'full'
 }

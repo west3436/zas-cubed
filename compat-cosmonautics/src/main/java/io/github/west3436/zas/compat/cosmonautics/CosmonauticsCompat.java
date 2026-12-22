@@ -4,6 +4,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingBreatheEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -45,6 +46,9 @@ public final class CosmonauticsCompat {
         modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("1")
                 .optional()
                 .playToClient(ZoneBreathPayload.TYPE, ZoneBreathPayload.STREAM_CODEC, ZoneBreath::received));
+        if (FMLEnvironment.dist.isClient()) {
+            ZoneBreathClient.register(NeoForge.EVENT_BUS);
+        }
         active = true;
     }
 
