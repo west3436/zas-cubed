@@ -54,6 +54,26 @@
             3.0
           ],
           "texture": "#rad"
+        },
+        "north": {
+          "uv": [
+            0,
+            13.0,
+            4,
+            15.0
+          ],
+          "texture": "#rad",
+          "cullface": "north"
+        },
+        "south": {
+          "uv": [
+            0,
+            13.0,
+            4,
+            15.0
+          ],
+          "texture": "#rad",
+          "cullface": "south"
         }
       }
     },
@@ -106,6 +126,26 @@
             4.0
           ],
           "texture": "#rad"
+        },
+        "north": {
+          "uv": [
+            1,
+            12.0,
+            3,
+            16.0
+          ],
+          "texture": "#rad",
+          "cullface": "north"
+        },
+        "south": {
+          "uv": [
+            1,
+            12.0,
+            3,
+            16.0
+          ],
+          "texture": "#rad",
+          "cullface": "south"
         }
       }
     },
