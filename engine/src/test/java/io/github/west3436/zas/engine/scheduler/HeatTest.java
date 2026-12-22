@@ -289,6 +289,85 @@ class HeatTest {
         assertEquals(resolutions + 2, sim.engine.heatResolutions(), "with gas again");
     }
 
+    /**
+     * CORE-052: a sealed room matching the air outside ends after its 60 s though its walls conduct
+     * all along: with the air outside as it is, and with it going through its day.
+     */
+    @Test
+    void core_052_a_room_at_the_ambient_ends_on_time_while_its_walls_conduct() {
+        int without = secondsToEnd(true, 2, 0);
+        assertEquals(60, without, 1, "with no conduction");
+        assertEquals(without, secondsToEnd(false, 2, 0), "2 K off");
+        assertEquals(without, secondsToEnd(false, 0.5, 2.5), "through a day of 1,200 s that swings by 2.5 K");
+    }
+
+    /** The seconds a sealed room {@code offset} K off standard air keeps its zone. */
+    private static int secondsToEnd(boolean withoutHeat, double offset, double swing) {
+        Sim sim = sim(Ambient.STANDARD_AIR, AIR);
+        if (withoutHeat) {
+            sim.withoutHeat();
+        }
+        sim.world.room(4, 68, 4, 8, 70, 8);
+        // At the ambient, but for a trace that forms the zone.
+        sim.add(5, 69, 5, 0, 0.001);
+        sim.steps(2);
+        heat(sim, 5, 69, 5, true, offset * heatCapacity(sim.zoneAt(5, 69, 5)));
+        sim.step();
+        double mean = Ambient.STANDARD_AIR.temperature();
+        int seconds = 0;
+        while (sim.zoneAt(5, 69, 5) != null && seconds < 1000) {
+            sim.world.ambient =
+                    withTemperature(Ambient.STANDARD_AIR, mean + swing * Math.sin(2 * Math.PI * seconds / 1200));
+            sim.step();
+            seconds++;
+        }
+        return seconds;
+    }
+
+    /**
+     * CORE-052: conduction that takes a room away from the air outside starts its time over, as any
+     * other change does.
+     */
+    @Test
+    void core_052_a_room_conduction_takes_from_the_ambient_stays() {
+        Sim sim = sim(Ambient.STANDARD_AIR, AIR);
+        sim.world.room(X, Y, Z, X, Y, Z);
+        sim.world.set(X + 1, Y, Z, LAVA);
+        sim.add(X, Y, Z, 0, 0.001);
+        sim.steps(200);
+        ZoneView room = sim.zoneAt(X, Y, Z);
+        assertNotNull(room, "it ended beside the lava");
+        assertTrue(room.temperature() > Ambient.STANDARD_AIR.temperature() + 50, "the lava didn't warm it");
+    }
+
+    /**
+     * HEAT-011: a room behind a wall whose far side is in a chunk that unloads conducts nothing through
+     * that wall, whatever was behind it: what is there isn't known, and the room it was isn't open air.
+     */
+    @Test
+    void heat_011_a_wall_into_an_unloaded_chunk_carries_no_heat() {
+        Sim sim = sim(Ambient.VACUUM, INSULATOR);
+        // Room a in chunk (0, 0), room b in chunk (1, 0), one stone block between them.
+        sim.world.set(14, Y, Z, AIR).set(15, Y, Z, SOLID).set(16, Y, Z, AIR);
+        add(sim, 14, Y, Z, 30, 400);
+        add(sim, 16, Y, Z, 30, 400);
+        sim.steps(3);
+        assertEquals(400, sim.zoneAt(14, Y, Z).temperature(), 1e-3, "two rooms at one temperature");
+
+        long chunk = SectionKeys.chunk(1, 0);
+        ChunkRecord saved = sim.unload(chunk);
+        sim.steps(20);
+        assertNull(sim.zoneAt(16, Y, Z), "room b is still in memory");
+        assertEquals(400, sim.zoneAt(14, Y, Z).temperature(), 1e-3, "room a radiated through the wall");
+
+        // Once the chunk is back the two exchange heat again.
+        sim.load(chunk, saved);
+        sim.steps(3);
+        heat(sim, 16, Y, Z, false, 1e5);
+        sim.steps(20);
+        assertTrue(sim.zoneAt(14, Y, Z).temperature() < 399, "the wall conducts nothing any more");
+    }
+
     private static Ambient withTemperature(Ambient ambient, double temperature) {
         return new Ambient(ambient.partialPressures(), temperature);
     }

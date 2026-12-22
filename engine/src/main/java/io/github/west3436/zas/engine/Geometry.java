@@ -175,8 +175,10 @@ public record Geometry(
     /**
      * A declared geometry, as a datapack override gives it (GEO-005): the listed faces are fully
      * covered, the others open, and the block is a single cell of {@code volume} litres reaching
-     * every open face. With every face sealed there is no cell, since a cell must reach a face.
-     * Heat crossing a sealed face reaches the cell behind it through the block's own layer.
+     * every open face. With every face sealed there is no cell, since a cell must reach a face, and
+     * neither is there with no volume: a block that holds no gas passes none, so it is gas-tight
+     * whichever faces are listed. Heat crossing a sealed face reaches the cell behind it through the
+     * block's own layer.
      */
     public static Geometry declared(Set<Face> sealed, double volume, int flags) {
         if (!(volume >= 0 && volume <= FULL_VOLUME)) {
@@ -189,8 +191,9 @@ public record Geometry(
             cover.add(tight ? FaceMask.FULL : FaceMask.EMPTY);
             footprint.add(tight ? FaceMask.EMPTY : FaceMask.FULL);
         }
-        if (sealed.size() == 6) {
-            return new Geometry(cover, List.of(), flags | FLAG_OVERRIDE, ALL_MASKS, List.of(), Double.NaN, Double.NaN);
+        if (sealed.size() == 6 || volume == 0) {
+            return new Geometry(
+                    ALL_MASKS, List.of(), flags | FLAG_OVERRIDE, ALL_MASKS, List.of(), Double.NaN, Double.NaN);
         }
         // The single cell reaches every open face; behind every sealed face is the cell.
         Cell cell = new Cell(volume, footprint, cover);
@@ -299,7 +302,8 @@ public record Geometry(
      * This geometry with its cells holding {@code total} litres between them, each keeping its share
      * of what they hold now: for a zone-boundary state, which holds what its open state holds
      * (GEO-045). The faces, footprints and heat data stay as they are. Unchanged if it has no cells,
-     * if they hold nothing, or if they hold {@code total} already.
+     * if they hold nothing, or if they hold {@code total} already. With a total of 0 it has no cells,
+     * and is gas-tight as {@link #declared} makes a block of no volume.
      *
      * @throws IllegalArgumentException if {@code total} isn't 0 to 1,000 L
      */
@@ -310,6 +314,18 @@ public record Geometry(
         double now = volume();
         if (cells.isEmpty() || !(now > 0) || total == now) {
             return this;
+        }
+        if (total == 0) {
+            return new Geometry(
+                    ALL_MASKS,
+                    List.of(),
+                    flags,
+                    ALL_MASKS,
+                    List.of(),
+                    transmittance,
+                    sourceTemperature,
+                    igniteOdds,
+                    ignitionTemperature);
         }
         List<Cell> resized = new ArrayList<>(cells.size());
         for (Cell c : cells) {

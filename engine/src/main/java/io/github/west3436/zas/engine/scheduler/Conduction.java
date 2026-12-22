@@ -50,8 +50,8 @@ import java.util.Set;
  *
  * <p><b>Invalidation.</b> A zone's links are rebuilt when a cell joins, leaves or resizes in it
  * (heard as a {@link MembershipListener}), when a block within reach of its cells changes, or when
- * a section next to its sections arrives in the mirror. Every link is rebuilt when the settings
- * that shape links change. Worker thread only.
+ * a section next to its sections arrives in the mirror or goes with its chunk. Every link is rebuilt
+ * when the settings that shape links change. Worker thread only.
  */
 final class Conduction implements MembershipListener {
     /** A zone closer than this to its equilibrium, in K, isn't stepped, so settled zones don't change. */
@@ -77,7 +77,9 @@ final class Conduction implements MembershipListener {
     private final Map<Long, ZoneLinks> links = new HashMap<>();
     private final Set<Long> dirty = new HashSet<>();
     private final List<Long> changedBlocks = new ArrayList<>();
-    private final List<Long> arrivedSections = new ArrayList<>();
+    /** Sections that entered or left the mirror this tick. */
+    private final List<Long> changedSections = new ArrayList<>();
+
     private boolean membershipChanged = true;
     private Resolved resolved;
     private boolean resolvedForVacuum;
@@ -135,7 +137,15 @@ final class Conduction implements MembershipListener {
 
     /** A section entered the mirror this tick. */
     void sectionArrived(long key) {
-        arrivedSections.add(key);
+        changedSections.add(key);
+    }
+
+    /**
+     * A section left the mirror this tick because its chunk unloaded: what is behind the walls that
+     * reached into it isn't known any more.
+     */
+    void sectionDropped(long key) {
+        changedSections.add(key);
     }
 
     /** The zone pairs that exchanged heat in the last tick, {@code {a, b}} with a < b. */
@@ -197,7 +207,7 @@ final class Conduction implements MembershipListener {
         step(resolved, dt, ambient);
     }
 
-    /** Marks the zones near this tick's changed blocks and arrived sections. */
+    /** Marks the zones near this tick's changed blocks and the sections that came and went. */
     private void markChangedZones() {
         int reach = (settings == null ? HeatSettings.DEFAULT.maxThickness() : settings.maxThickness()) + 1;
         for (long block : changedBlocks) {
@@ -212,7 +222,7 @@ final class Conduction implements MembershipListener {
             }
         }
         changedBlocks.clear();
-        for (long key : arrivedSections) {
+        for (long key : changedSections) {
             int sx = SectionKeys.x(key);
             int sy = SectionKeys.y(key);
             int sz = SectionKeys.z(key);
@@ -221,7 +231,7 @@ final class Conduction implements MembershipListener {
                 membership.forEachZoneIn(SectionKeys.section(sx + f.dx(), sy + f.dy(), sz + f.dz()), dirty::add);
             }
         }
-        arrivedSections.clear();
+        changedSections.clear();
         if (!dirty.isEmpty()) {
             membershipChanged = true;
         }
