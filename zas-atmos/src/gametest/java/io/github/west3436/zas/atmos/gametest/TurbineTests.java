@@ -3,6 +3,7 @@ package io.github.west3436.zas.atmos.gametest;
 import static io.github.west3436.zas.atmos.gametest.TurbineRig.H2;
 import static io.github.west3436.zas.atmos.gametest.TurbineRig.O2;
 
+import io.github.west3436.ss13.device.LoadedBlocks;
 import io.github.west3436.ss13.registry.FrameworkItems;
 import io.github.west3436.ss13.tool.MultitoolItem;
 import io.github.west3436.zas.atmos.ZasAtmosMod;
@@ -573,6 +574,41 @@ public final class TurbineTests {
             h.assertValueEqual(copy.link(part), r.controller.link(part), "the copy's " + part + " link");
             h.assertTrue(copy.linked(part), "the copy's " + part + " link doesn't hold");
         }
+        h.succeed();
+    }
+
+    /**
+     * Linking a turbine and a compressor in place of ones whose chunk isn't loaded loads no chunk
+     * (CONT-190). The old part isn't told, and needn't be: a part whose controller no longer links it
+     * has no controller, and links again like any other.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void cont_190_replacing_an_unloaded_part_loads_nothing(GameTestHelper h) {
+        Area a = new Area(h, 7318);
+        TurbineRig r = TurbineRig.build(a);
+        HolderLookup.Provider registries = a.level.registryAccess();
+        CompoundTag unlinked = r.controller.saveCustomOnly(registries);
+        BlockPos far = a.abs(8, 2, 1000);
+        CompoundTag stale = unlinked.copy();
+        stale.putLong("Turbine", far.asLong());
+        stale.putLong("Compressor", far.west(4).asLong());
+        r.controller.loadCustomOnly(stale, registries);
+        h.assertValueEqual(r.controller.link(Part.TURBINE), far, "the link to the unloaded turbine");
+
+        r.link(false);
+        h.assertTrue(r.controller.linked(Part.TURBINE), "the turbine isn't linked");
+        h.assertTrue(r.controller.linked(Part.COMPRESSOR), "the compressor isn't linked");
+        h.assertTrue(LoadedBlocks.chunk(a.level, far) == null, "relinking loaded the old turbine's chunk");
+        h.assertTrue(LoadedBlocks.chunk(a.level, far.west(4)) == null, "relinking loaded the old compressor's chunk");
+
+        // The controller forgets its parts without telling them, as it does one that isn't loaded.
+        r.controller.loadCustomOnly(unlinked, registries);
+        h.assertValueEqual(r.turbine.controllerPos(), r.controller.getBlockPos(), "what the turbine was told");
+        h.assertTrue(r.turbine.controller() == null, "a turbine its controller forgot still has one");
+        h.assertTrue(r.compressor.controller() == null, "a compressor its controller forgot still has one");
+        r.link(false);
+        h.assertTrue(r.turbine.controller() == r.controller, "the turbine didn't link again");
+        h.assertTrue(r.compressor.controller() == r.controller, "the compressor didn't link again");
         h.succeed();
     }
 

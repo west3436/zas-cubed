@@ -9,12 +9,12 @@ import io.github.west3436.zas.api.gas.GasMixture;
 import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.mutation.GasMutations;
 import io.github.west3436.zas.api.mutation.SourceId;
-import io.github.west3436.zas.api.relocation.Relocations;
 import io.github.west3436.zas.atmos.device.CellWatch;
 import io.github.west3436.zas.atmos.device.ZonePort;
 import io.github.west3436.zas.atmos.failure.ContainerFailure;
 import io.github.west3436.zas.atmos.failure.TankFailure;
 import io.github.west3436.zas.atmos.gas.ContainerReactions;
+import io.github.west3436.zas.atmos.gas.GasFate;
 import io.github.west3436.zas.atmos.gas.GasStore;
 import io.github.west3436.zas.atmos.gear.GasTankItem;
 import io.github.west3436.zas.atmos.registry.AtmosComponents;
@@ -81,8 +81,7 @@ public abstract class PortableGasDevice extends PortableDevice {
     private final ZonePort port;
     private PortableStatus status = PortableStatus.OFF;
     private double airPressure = Double.NaN;
-    private boolean keepContents;
-    private boolean voidContents;
+    private final GasFate.Plan fate = new GasFate.Plan();
     private boolean unloading;
 
     /**
@@ -140,14 +139,9 @@ public abstract class PortableGasDevice extends PortableDevice {
         return airPressure;
     }
 
-    /** Called when it is about to drop as an item carrying its gas. */
-    void keepContents() {
-        keepContents = true;
-    }
-
-    /** Called when a creative player is about to break it: its gas is destroyed with it. */
-    void voidContents() {
-        voidContents = true;
+    /** What becomes of its gas if it is broken now: its block decides just before the portable goes. */
+    GasFate.Plan fate() {
+        return fate;
     }
 
     @Override
@@ -316,14 +310,8 @@ public abstract class PortableGasDevice extends PortableDevice {
 
     @Override
     public void setRemoved() {
-        if (!unloading
-                && !keepContents
-                && level instanceof ServerLevel server
-                && !Relocations.isMoving(server, worldPosition)) { // a mover carries it (CONT-156)
-            GasParcel gas = store.drain();
-            if (!gas.isEmpty() && !voidContents) {
-                GasMutations.add(server, point(), gas, source);
-            }
+        if (!unloading && level instanceof ServerLevel server) {
+            fate.now(server).settle(server, worldPosition, store.drain(), store::set, point(), source);
         }
         super.setRemoved();
     }

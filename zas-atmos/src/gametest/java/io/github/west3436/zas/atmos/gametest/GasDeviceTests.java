@@ -20,6 +20,7 @@ import io.github.west3436.zas.atmos.pipe.PipeNetwork;
 import io.github.west3436.zas.atmos.pipe.PipeNodeEntity;
 import io.github.west3436.zas.atmos.pipe.PipeVolumes;
 import io.github.west3436.zas.atmos.port.ConnectorPortBlock;
+import io.github.west3436.zas.atmos.portable.PortableGasDevice;
 import io.github.west3436.zas.atmos.registry.AtmosBlocks;
 import io.github.west3436.zas.atmos.registry.AtmosComponents;
 import io.github.west3436.zas.atmos.vent.VentBlock;
@@ -390,6 +391,45 @@ public final class GasDeviceTests {
         a.tick();
         a.close(a.zone(2, 2, 2).mixture().moles(O2) - o2, 50.0, "the room gains the canister's gas");
         h.succeed();
+    }
+
+    /**
+     * CONT-009, CONT-017, CONT-018: another mod asks a canister and a portable for their drops and leaves
+     * them standing, as a machine with no room for them does, and a creative player's break of another
+     * portable is stopped. Removed later with no drop, each still releases its gas into its room.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 100)
+    public static void cont_009_a_container_left_standing_still_releases_its_gas(GameTestHelper h) {
+        Area a = new Area(h, 7316);
+        a.forceLoad(true);
+        room(a);
+        a.place(2, 1, 2, canister());
+        a.place(1, 1, 1, AtmosBlocks.PORTABLE_SCRUBBER.get().defaultBlockState());
+        a.place(3, 1, 3, AtmosBlocks.PORTABLE_PUMP.get().defaultBlockState());
+        a.tick();
+        a.<CanisterBlockEntity>entity(2, 1, 2).network().gas().add(new GasParcel(Map.of(O2, 50.0), T));
+        a.<PortableGasDevice>entity(1, 1, 1).store().add(new GasParcel(Map.of(O2, 20.0), T));
+        a.<PortableGasDevice>entity(3, 1, 3).store().add(new GasParcel(Map.of(O2, 7.0), T));
+        double o2 = a.zone(2, 2, 2).mixture().moles(O2);
+
+        for (BlockPos pos : List.of(a.abs(2, 1, 2), a.abs(1, 1, 1))) {
+            List<ItemStack> drops =
+                    Block.getDrops(a.level.getBlockState(pos), a.level, pos, a.level.getBlockEntity(pos));
+            h.assertValueEqual(drops.size(), 1, "drops of " + a.level.getBlockState(pos));
+        }
+        BlockPos pump = a.abs(3, 1, 3);
+        BlockState state = a.level.getBlockState(pump);
+        state.getBlock().playerWillDestroy(a.level, pump, state, h.makeMockPlayer(GameType.CREATIVE));
+
+        h.runAfterDelay(2, () -> {
+            a.set(2, 1, 2, AIR);
+            a.set(1, 1, 1, AIR);
+            a.set(3, 1, 3, AIR);
+            a.tick();
+            a.close(a.zone(2, 2, 2).mixture().moles(O2) - o2, 77.0, "the room gains their gas");
+            a.forceLoad(false);
+            h.succeed();
+        });
     }
 
     /**

@@ -5,12 +5,12 @@ import io.github.west3436.ss13.device.LoadedBlocks;
 import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.mutation.GasMutations;
 import io.github.west3436.zas.api.mutation.SourceId;
-import io.github.west3436.zas.api.relocation.Relocations;
 import io.github.west3436.zas.atmos.ZasAtmosMod;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
 import io.github.west3436.zas.atmos.device.CellWatch;
 import io.github.west3436.zas.atmos.device.ZonePort;
 import io.github.west3436.zas.atmos.gas.ContainerReactions;
+import io.github.west3436.zas.atmos.gas.GasFate;
 import io.github.west3436.zas.atmos.gas.GasStore;
 import io.github.west3436.zas.atmos.particle.JetPlan;
 import io.github.west3436.zas.atmos.radiator.RadiatorExchange;
@@ -171,19 +171,13 @@ public abstract class PipeNodeEntity extends AtmosDevice implements PipeNode, Pi
     }
 
     /**
-     * Whether the node keeps its share when it is removed now, instead of releasing it: a canister
-     * mined into an item that carries its gas (CONT-017). The default is false.
+     * What becomes of the node's share if it is removed now, unless a mover takes it. The default is
+     * released; a canister mined into an item keeps it (CONT-017).
+     *
+     * @param level the level
      */
-    protected boolean keepsShareWhenRemoved() {
-        return false;
-    }
-
-    /**
-     * Whether the node destroys its share when it is removed now, instead of releasing it: a
-     * canister broken in creative. The default is false.
-     */
-    protected boolean voidsShareWhenRemoved() {
-        return false;
+    protected GasFate fateWhenRemoved(ServerLevel level) {
+        return GasFate.RELEASED;
     }
 
     @Override
@@ -338,14 +332,14 @@ public abstract class PipeNodeEntity extends AtmosDevice implements PipeNode, Pi
         if (!unloading && level instanceof ServerLevel server) {
             GasParcel share = network != null && network.valid() ? network.detach(this) : stored.drain();
             network = null;
-            if (Relocations.isMoving(server, worldPosition)) {
-                stored.set(share); // a mover carries it, in the data it copied (CONT-156)
-            } else if (keepsShareWhenRemoved()) {
-                stored.set(share); // carried away, as by a mined canister's item
-            } else if (!share.isEmpty() && !voidsShareWhenRemoved()) { // a voided share is destroyed
-                GasMutations.add(
-                        server, releaseAt != null ? releaseAt : Vec3.atCenterOf(worldPosition), share, RELEASE);
-            }
+            fateWhenRemoved(server)
+                    .settle(
+                            server,
+                            worldPosition,
+                            share,
+                            stored::set,
+                            releaseAt != null ? releaseAt : Vec3.atCenterOf(worldPosition),
+                            RELEASE);
         }
         super.setRemoved();
     }

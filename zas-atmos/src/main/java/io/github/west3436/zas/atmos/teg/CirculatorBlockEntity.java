@@ -67,6 +67,11 @@ public class CirculatorBlockEntity extends InlineDeviceEntity {
     }
 
     @Override
+    protected boolean paidStep() {
+        return true;
+    }
+
+    @Override
     protected int drawWhenOn() {
         return 0;
     }

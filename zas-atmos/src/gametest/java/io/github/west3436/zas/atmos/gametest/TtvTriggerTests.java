@@ -373,6 +373,35 @@ public final class TtvTriggerTests {
                 .thenSucceed();
     }
 
+    /**
+     * CONT-104, CONT-186, CONT-187: a primed TTV that falls out of the world is gone, as anything else
+     * is, whatever would open it. One with a signaler or a sensor has no timer to end it.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = Area.CHUNK_WAIT_TICKS)
+    public static void cont_104_a_primed_ttv_that_falls_out_of_the_world_is_gone(GameTestHelper h) {
+        Area a = new Area(h, 7317);
+        a.forceLoad(true);
+        floor(a);
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(
+                        a.level.isPositionEntityTicking(a.abs(2, 1, 2)), "the area doesn't tick entities yet"))
+                .thenExecute(() -> {
+                    for (ItemStack ttv : List.of(ttv(60), fitted(signaler(Signal.DEFAULT)), fitted(sensor(1)))) {
+                        PrimedTransferValve primed = prime(a, 2, 2, ttv);
+                        int bottom = a.level.getMinBuildHeight();
+                        primed.setPos(primed.getX(), bottom - 10, primed.getZ());
+                        primed.tick();
+                        h.assertTrue(primed.isAlive(), primed.kind() + ": gone just below the world");
+                        primed.setPos(primed.getX(), bottom - 70, primed.getZ());
+                        primed.tick();
+                        h.assertTrue(primed.isRemoved(), primed.kind() + ": still falling far below the world");
+                    }
+                    a.clear(-1, -1, 9, 13);
+                    a.forceLoad(false);
+                })
+                .thenSucceed();
+    }
+
     // ---- The proximity sensor ---------------------------------------------------------------
 
     /**

@@ -16,12 +16,12 @@ import io.github.west3436.zas.api.mutation.GasMutations;
 import io.github.west3436.zas.api.mutation.HeatMutations;
 import io.github.west3436.zas.api.mutation.MutationResult;
 import io.github.west3436.zas.api.mutation.SourceId;
-import io.github.west3436.zas.api.relocation.Relocations;
 import io.github.west3436.zas.atmos.ZasAtmosMod;
 import io.github.west3436.zas.atmos.config.AtmosServerConfig;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
 import io.github.west3436.zas.atmos.device.CellWatch;
 import io.github.west3436.zas.atmos.device.ZonePort;
+import io.github.west3436.zas.atmos.gas.GasFate;
 import io.github.west3436.zas.atmos.gas.GasStore;
 import io.github.west3436.zas.atmos.pipe.PipeBlockEntity;
 import io.github.west3436.zas.atmos.registry.AtmosBlockEntities;
@@ -551,13 +551,10 @@ public class TurbineBlockEntity extends AtmosDevice implements MenuProvider {
     /** Broken, it releases the gas it holds into the exhaust (CONT-009). */
     @Override
     public void setRemoved() {
-        if (!unloading
-                && level instanceof ServerLevel server
-                && !Relocations.isMoving(server, worldPosition)) { // a mover carries it (CONT-156)
-            if (!toExhaust.isEmpty()) {
-                GasMutations.add(server, exhaustPoint(), toExhaust, SOURCE);
-            }
+        if (!unloading && level instanceof ServerLevel server) {
+            GasParcel gas = toExhaust;
             toExhaust = GasParcel.EMPTY;
+            GasFate.RELEASED.settle(server, worldPosition, gas, g -> toExhaust = g, exhaustPoint(), SOURCE);
         }
         super.setRemoved();
     }
