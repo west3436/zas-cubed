@@ -1,5 +1,6 @@
 package io.github.west3436.zas.atmos.portable;
 
+import io.github.west3436.zas.atmos.gas.GasFate;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -25,10 +26,10 @@ public abstract class PortableGasBlock extends PortableBlock {
     public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
         if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof PortableGasDevice device) {
             if (player.isCreative()) {
-                device.voidContents();
+                device.fate().set(server, GasFate.DESTROYED);
             } else if (state.canHarvestBlock(level, pos, player)
                     && server.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS)) {
-                device.keepContents();
+                device.fate().set(server, GasFate.KEPT);
             }
         }
         return super.playerWillDestroy(level, pos, state, player);
@@ -40,7 +41,7 @@ public abstract class PortableGasBlock extends PortableBlock {
         List<ItemStack> drops = super.getDrops(state, params);
         if (params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof PortableGasDevice device
                 && drops.stream().anyMatch(s -> s.is(asItem()))) {
-            device.keepContents();
+            device.fate().set(params.getLevel(), GasFate.KEPT);
         }
         return drops;
     }

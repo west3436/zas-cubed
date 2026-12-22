@@ -10,6 +10,7 @@ import io.github.west3436.ss13.power.Batteries;
 import io.github.west3436.zas.atmos.config.AtmosServerConfig;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
 import io.github.west3436.zas.atmos.power.PoweredPart;
+import io.github.west3436.zas.atmos.power.StepPayment;
 import io.github.west3436.zas.atmos.registry.AtmosBlockEntities;
 import io.github.west3436.zas.atmos.registry.AtmosSounds;
 import net.minecraft.core.BlockPos;
@@ -29,8 +30,8 @@ import net.neoforged.neoforge.energy.IEnergyStorage;
  * isn't full it draws {@code [power] recharger} FE/t (40) and puts {@code [power] recharger_rate}
  * FE/t (28) into the battery; full, empty-handed or unpowered, it draws and does nothing.
  *
- * <p>It charges only on power paid for, so a lease its controller gave it while it drew nothing
- * charges nothing ({@link DevicePower#paidFor}).
+ * <p>It charges only in a step that was paid for ({@link StepPayment}), so the battery never gains more
+ * than its controller's payments buy.
  */
 public class RechargerBlockEntity extends AtmosDevice implements PoweredPart, Labelled {
     /** What the recharger did at its last atmos tick, which its sounds follow. */
@@ -48,6 +49,7 @@ public class RechargerBlockEntity extends AtmosDevice implements PoweredPart, La
     private final Batteries.Slot battery = new Batteries.Slot(this::batteryChanged);
     private final DevicePower power =
             new DevicePower(PowerChannel.EQUIPMENT, PowerPriority.NORMAL, this::currentDraw, this::now);
+    private final StepPayment payment = new StepPayment(power);
     private Status status = Status.NO_BATTERY;
 
     public RechargerBlockEntity(BlockPos pos, BlockState state) {
@@ -106,16 +108,17 @@ public class RechargerBlockEntity extends AtmosDevice implements PoweredPart, La
     @Override
     protected void atmosTick(ServerLevel level) {
         Status was = status;
+        boolean paid = payment.spend();
         IEnergyStorage e = battery.energy();
         if (e == null) {
             status = Status.NO_BATTERY;
         } else if (e.receiveEnergy(1, true) <= 0) {
             status = Status.FULL;
-        } else if (!paid()) {
+        } else if (!payment.powered()) {
             status = Status.UNPOWERED;
         } else {
             int rate = AtmosServerConfig.get(AtmosServerConfig.RECHARGER_RATE);
-            if (e.receiveEnergy(rate * DeviceTicks.PERIOD, false) > 0) {
+            if (paid && e.receiveEnergy(rate * DeviceTicks.PERIOD, false) > 0) {
                 setChanged();
             }
             status = Status.CHARGING;
@@ -142,11 +145,6 @@ public class RechargerBlockEntity extends AtmosDevice implements PoweredPart, La
                 ? AtmosSounds.RECHARGER_ON.get()
                 : status == Status.FULL ? AtmosSounds.RECHARGER_DONE.get() : AtmosSounds.RECHARGER_OFF.get();
         level.playSound(null, worldPosition, sound, SoundSource.BLOCKS);
-    }
-
-    /** Whether it has power to charge with: paid for, or any power at all when it is set to draw nothing. */
-    private boolean paid() {
-        return power.paidFor() || (AtmosServerConfig.get(AtmosServerConfig.RECHARGER_DRAW) == 0 && power.isPowered());
     }
 
     private void batteryChanged() {

@@ -24,6 +24,7 @@ import io.github.west3436.zas.atmos.pipe.PipeBlockEntity;
 import io.github.west3436.zas.atmos.pipe.PipeNodeEntity;
 import io.github.west3436.zas.atmos.pipe.PipeVolumes;
 import io.github.west3436.zas.atmos.power.PoweredPart;
+import io.github.west3436.zas.atmos.power.StepPayment;
 import io.github.west3436.zas.atmos.registry.AtmosBlockEntities;
 import io.github.west3436.zas.atmos.registry.AtmosSounds;
 import java.util.Map;
@@ -83,6 +84,7 @@ public class ScrubberBlockEntity extends PipeNodeEntity
     private final ThermoCoil coil = ThermoCoil.airConditioner(COOLER, this::now);
     private final DevicePower power =
             new DevicePower(PowerChannel.ENVIRONMENT, PowerPriority.HIGH, this::currentDraw, this::now);
+    private final StepPayment payment = new StepPayment(power);
     private final RedstoneControl redstone = new RedstoneControl(this);
     private ScrubberMode mode = ScrubberMode.OFF;
     private GasSelection selection = GasSelection.DEFAULT;
@@ -273,7 +275,7 @@ public class ScrubberBlockEntity extends PipeNodeEntity
 
     /** Whether the scrubber is running: on, let run by its redstone setting (CONT-170), and powered. */
     public boolean running() {
-        return mode != ScrubberMode.OFF && redstone.allows() && power.isPowered();
+        return mode != ScrubberMode.OFF && redstone.allows() && payment.powered();
     }
 
     @Override
@@ -290,6 +292,7 @@ public class ScrubberBlockEntity extends PipeNodeEntity
     protected void atmosTick(ServerLevel level) {
         cellWatch().step();
         redstone.read();
+        boolean paid = payment.spend();
         GasStore net = network().gas();
         ScrubberMode shown = running() ? mode : ScrubberMode.OFF;
         BlockState state = getBlockState();
@@ -310,6 +313,9 @@ public class ScrubberBlockEntity extends PipeNodeEntity
         if (!cellWatch().trust(sample)) {
             status = ScrubberStatus.WAITING;
             return;
+        }
+        if (!paid) {
+            return; // no one paid for this step: it moves nothing, and its status stays as it was
         }
         GasMixture buffer = net.mixture();
         if (ScrubberMath.stalled(buffer)) {

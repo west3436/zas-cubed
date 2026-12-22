@@ -10,6 +10,7 @@ import io.github.west3436.zas.atmos.ZasAtmosMod;
 import io.github.west3436.zas.atmos.device.ZonePort;
 import io.github.west3436.zas.atmos.failure.CanisterFailure;
 import io.github.west3436.zas.atmos.failure.ContainerFailure;
+import io.github.west3436.zas.atmos.gas.GasFate;
 import io.github.west3436.zas.atmos.gas.GasStore;
 import io.github.west3436.zas.atmos.gear.GasTankItem;
 import io.github.west3436.zas.atmos.pipe.PipeBlockEntity;
@@ -61,8 +62,7 @@ public class CanisterBlockEntity extends PipeNodeEntity implements MenuProvider 
 
     private final ZonePort port = new ZonePort(VALVE);
     private double releasePressure = CanisterRelease.DEFAULT_KPA;
-    private boolean keepContents;
-    private boolean voidContents;
+    private final GasFate.Plan fate = new GasFate.Plan();
 
     private final ContainerData data = new ContainerData() {
         @Override
@@ -176,24 +176,14 @@ public class CanisterBlockEntity extends PipeNodeEntity implements MenuProvider 
         return out.totalMoles();
     }
 
-    /** Called when the canister is about to drop as an item carrying its gas. */
-    void keepContents() {
-        keepContents = true;
-    }
-
-    /** Called when a creative player is about to break the canister: its gas is destroyed with it. */
-    void voidContents() {
-        voidContents = true;
+    /** What becomes of its gas if it is broken now: its block decides just before the canister goes. */
+    GasFate.Plan fate() {
+        return fate;
     }
 
     @Override
-    protected boolean keepsShareWhenRemoved() {
-        return keepContents;
-    }
-
-    @Override
-    protected boolean voidsShareWhenRemoved() {
-        return voidContents;
+    protected GasFate fateWhenRemoved(ServerLevel level) {
+        return fate.now(level);
     }
 
     @Override

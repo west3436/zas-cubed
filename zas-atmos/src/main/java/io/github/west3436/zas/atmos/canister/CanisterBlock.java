@@ -2,6 +2,7 @@ package io.github.west3436.zas.atmos.canister;
 
 import com.mojang.serialization.MapCodec;
 import io.github.west3436.ss13.device.BlockTurns;
+import io.github.west3436.zas.atmos.gas.GasFate;
 import io.github.west3436.zas.atmos.gear.GasTankItem;
 import io.github.west3436.zas.atmos.pipe.PipeConnector;
 import io.github.west3436.zas.atmos.port.ConnectorPortBlock;
@@ -154,10 +155,10 @@ public class CanisterBlock extends BaseEntityBlock implements PipeConnector {
     public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
         if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof CanisterBlockEntity canister) {
             if (player.isCreative()) {
-                canister.voidContents();
+                canister.fate().set(server, GasFate.DESTROYED);
             } else if (state.canHarvestBlock(level, pos, player)
                     && server.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS)) {
-                canister.keepContents();
+                canister.fate().set(server, GasFate.KEPT);
             }
         }
         return super.playerWillDestroy(level, pos, state, player);
@@ -169,7 +170,7 @@ public class CanisterBlock extends BaseEntityBlock implements PipeConnector {
         List<ItemStack> drops = super.getDrops(state, params);
         if (params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof CanisterBlockEntity canister
                 && drops.stream().anyMatch(s -> s.is(asItem()))) {
-            canister.keepContents();
+            canister.fate().set(params.getLevel(), GasFate.KEPT);
         }
         return drops;
     }

@@ -251,22 +251,23 @@ public class TurbineControllerBlockEntity extends AtmosDevice implements MenuPro
         }
         int i = part.ordinal();
         boolean wasHere = pos.equals(links[i]) && (part == Part.IGNITER || linked(part));
-        tell(level, links[i], null);
+        tell(links[i], null);
         links[i] = null;
         if (!wasHere) {
             links[i] = pos;
-            tell(level, pos, worldPosition);
+            tell(pos, worldPosition);
         }
         setChanged();
         return wasHere ? LinkResult.UNLINKED : LinkResult.LINKED;
     }
 
-    /** Tells a turbine or compressor at {@code pos} which controller it has now: this one, or none if it was this one. */
-    private void tell(ServerLevel level, @Nullable BlockPos pos, @Nullable BlockPos controller) {
-        if (pos == null) {
-            return;
-        }
-        BlockEntity be = level.getBlockEntity(pos);
+    /**
+     * Tells a turbine or compressor at {@code pos} which controller it has now: this one, or none if it
+     * was this one. One in a chunk that isn't loaded isn't told, and finds out by itself once it loads,
+     * since a link counts only while both ends agree ({@link #linked(Level, BlockPos, BlockPos)}).
+     */
+    private void tell(@Nullable BlockPos pos, @Nullable BlockPos controller) {
+        BlockEntity be = at(pos);
         if (be instanceof TurbineBlockEntity t && (controller != null || worldPosition.equals(t.controllerPos()))) {
             t.setController(controller);
         } else if (be instanceof CompressorBlockEntity c
