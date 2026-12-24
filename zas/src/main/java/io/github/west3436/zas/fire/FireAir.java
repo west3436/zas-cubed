@@ -13,7 +13,10 @@ import io.github.west3436.zas.simulation.DimensionAtmos;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -87,6 +90,26 @@ public final class FireAir {
     /** Whether fire can burn in a block's largest cell, or in front of a full block; true on a client. */
     public static boolean sustains(Level level, BlockPos pos) {
         return sustains(level, Vec3.atCenterOf(pos));
+    }
+
+    /**
+     * Whether the fire in a block burns without oxygen: an end crystal's flame, in the End. The crystal
+     * lights its own block again on any tick it finds it empty, wherever there is a dragon fight, so
+     * putting that fire out in a vacuum End would only have it go out and come back for ever.
+     *
+     * <p>A chunk's entities load after its blocks. Until they have, a crystal may yet be there, so the
+     * answer is yes. Loads nothing (GEO-034).
+     */
+    public static boolean needsNone(ServerLevel level, BlockPos pos) {
+        if (level.getDragonFight() == null) {
+            return false;
+        }
+        return !level.areEntitiesLoaded(ChunkPos.asLong(pos))
+                || !level.getEntitiesOfClass(
+                                EndCrystal.class,
+                                new AABB(pos),
+                                crystal -> crystal.blockPosition().equals(pos))
+                        .isEmpty();
     }
 
     /**
