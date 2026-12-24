@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -36,6 +37,7 @@ import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
@@ -213,6 +215,71 @@ public final class FireTests {
         h.assertTrue(r.level.getBlockState(open.above()).is(Blocks.FIRE), "no fire in open air");
         r.set(2, 1, 2, Rooms.AIR);
         h.succeed();
+    }
+
+    /**
+     * FIRE-020: an end crystal's flame burns on in a vacuum End, through the fire's tick (M2) and the
+     * burning step, since the crystal would only light it again. It burns nothing beside it. A fire with
+     * no crystal in its block goes out there, and so does the flame once its crystal is gone.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void fire_020_an_end_crystals_flame_needs_no_oxygen(GameTestHelper h) {
+        ServerLevel end = h.getLevel().getServer().getLevel(Level.END);
+        if (end == null || end.getDragonFight() == null) {
+            throw new GameTestAssertException("no End with a dragon fight");
+        }
+        BlockPos flame = new BlockPos(-12280, 101, 12808);
+        BlockPos lone = flame.east(3);
+        BlockPos planks = flame.north();
+        ChunkPos chunk = new ChunkPos(flame);
+        end.getChunkSource().addRegionTicket(FULL, chunk, 0, chunk);
+        end.getChunk(flame);
+        EndCrystal crystal = new EndCrystal(end, flame.getX() + 0.5, flame.getY(), flame.getZ() + 0.5);
+        Predicate<BlockPos> mine = p -> p.equals(flame) || p.equals(lone);
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(end.areEntitiesLoaded(chunk.toLong()), "entities aren't loaded"))
+                .thenExecute(() -> {
+                    Ambients.overrideForTest(Level.END, Ambient.vacuum(150));
+                    try {
+                        for (BlockPos p : List.of(flame, lone)) {
+                            end.setBlockAndUpdate(p.below(), Blocks.BEDROCK.defaultBlockState());
+                            end.setBlockAndUpdate(p, Rooms.AIR);
+                        }
+                        end.setBlockAndUpdate(planks, Blocks.OAK_PLANKS.defaultBlockState());
+                        end.addFreshEntity(crystal);
+                        crystal.tick();
+                        h.assertTrue(end.getBlockState(flame).is(Blocks.FIRE), "the crystal lit no flame");
+
+                        for (int i = 0; i < 50; i++) {
+                            end.getBlockState(flame).tick(end, flame, end.random);
+                            h.assertTrue(end.getBlockState(flame).is(Blocks.FIRE), "its tick put the flame out");
+                        }
+                        Burners.burn(end, 1, mine);
+                        h.assertTrue(end.getBlockState(flame).is(Blocks.FIRE), "the burning step put the flame out");
+                        h.assertTrue(Burners.tracks(end, flame), "the flame isn't tracked");
+                        h.assertTrue(end.getBlockState(planks).is(Blocks.OAK_PLANKS), "the flame burned the planks");
+                        h.assertTrue(end.getBlockState(planks.above()).isAir(), "the flame spread");
+
+                        end.setBlockAndUpdate(lone, FIRE);
+                        end.getBlockState(lone).tick(end, lone, end.random);
+                        h.assertTrue(end.getBlockState(lone).isAir(), "a fire with no crystal burns on after its tick");
+                        end.setBlockAndUpdate(lone, FIRE);
+                        Burners.burn(end, 1, mine);
+                        h.assertTrue(end.getBlockState(lone).isAir(), "a fire with no crystal burns on");
+
+                        crystal.discard();
+                        Burners.burn(end, 1, mine);
+                        h.assertTrue(end.getBlockState(flame).isAir(), "the flame outlived its crystal");
+                    } finally {
+                        crystal.discard();
+                        for (BlockPos p : List.of(flame, lone, planks, flame.below(), lone.below())) {
+                            end.setBlockAndUpdate(p, Rooms.AIR);
+                        }
+                        Ambients.overrideForTest(Level.END, null);
+                        end.getChunkSource().removeRegionTicket(FULL, chunk, 0, chunk);
+                    }
+                })
+                .thenSucceed();
     }
 
     /** Puts a stone block at {@code pos} and strikes flint and steel on its top; whether a fire was lit. */

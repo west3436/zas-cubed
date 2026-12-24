@@ -55,7 +55,8 @@ import org.jetbrains.annotations.Nullable;
  * <p><b>Burning.</b> Once per atmos period each tracked block that still burns is checked against
  * the fire oxygen threshold (FIRE-030) at its cell, the cell in front of it for a full block
  * ({@link FireAir}). A fire block that fails it goes out here, which covers soul fire, which never
- * ticks (FIRE-020); furnaces and campfires are paused or put out by their own ticks (M5, M6). A
+ * ticks (FIRE-020), unless it is an end crystal's flame ({@link FireAir#needsNone}), which stays and
+ * burns nothing; furnaces and campfires are paused or put out by their own ticks (M5, M6). A
  * block that passes it, in a zone, burns its profile's power for the period: the carbon {@code
  * watts × seconds / 394 kJ}, with FIRE-005's CO share at the zone's O₂ fraction. The burns of a
  * zone are summed and sent once: the O₂ is removed, and when the removal is applied, CO₂, CO and
@@ -276,9 +277,10 @@ public final class Burners {
                 }
                 FireAir.Air air = FireAir.at(level, pointOf(pos, state));
                 if (!air.sustains(fire)) {
-                    if (isFire) {
+                    BlockPos at = pos.immutable();
+                    if (isFire && !FireAir.needsNone(level, at)) {
                         // FIRE-020: soul fire never ticks, so a fire without enough O2 goes out here too.
-                        level.removeBlock(pos.immutable(), false);
+                        level.removeBlock(at, false);
                     }
                     continue;
                 }
