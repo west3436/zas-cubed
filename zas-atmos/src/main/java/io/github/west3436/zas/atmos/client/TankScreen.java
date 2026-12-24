@@ -6,10 +6,12 @@ import io.github.west3436.ss13.client.tgui.Ui;
 import io.github.west3436.ss13.client.tgui.Ui.Face;
 import io.github.west3436.ss13.client.tgui.Ui.Tone;
 import io.github.west3436.zas.api.gas.GasParcel;
+import io.github.west3436.zas.atmos.ZasAtmosMod;
 import io.github.west3436.zas.atmos.failure.ContainerFailure;
 import io.github.west3436.zas.atmos.gear.GasTankItem;
 import io.github.west3436.zas.atmos.gear.TankSettings;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -29,6 +31,9 @@ final class TankScreen extends TguiWindow {
     private static final int GAUGE_RADIUS = 21;
     private static final int READINGS_HEIGHT = 26;
     private static final int OUTPUT_HEIGHT = 2 + 2 * Ui.BUTTON_ROW + 1;
+
+    /** What a datapack skins the window by, as it has no menu to name it. */
+    private static final ResourceLocation ID = ZasAtmosMod.id("gas_tank");
 
     private final InteractionHand hand;
 
@@ -50,6 +55,11 @@ final class TankScreen extends TguiWindow {
         if (!(tank().getItem() instanceof GasTankItem)) {
             onClose();
         }
+    }
+
+    @Override
+    protected ResourceLocation windowId() {
+        return ID;
     }
 
     @Override

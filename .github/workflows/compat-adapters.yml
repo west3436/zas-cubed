@@ -293,7 +293,7 @@ jobs:
             task: ":compat-ae2:runAdapterGameTestServer -Pcontent=off"
     # The task can succeed without the server ever starting, so the shared
     # workflow also checks that the log says the tests passed.
-    uses: west3436/ss13-framework/.github/workflows/shared-gametests.yml@v0.3.0
+    uses: west3436/ss13-framework/.github/workflows/shared-gametests.yml@v0.3.3
     with:
       task: ${{ matrix.task }}
       # A content-off row means nothing unless the content was off, which the

@@ -81,11 +81,15 @@ public final class GasParts {
         return COLOURS.getOrDefault(gas, OTHER);
     }
 
-    /** A gas's name, after a square of its colour. */
+    /** A gas's name, after a square of its colour. The name is in the colour the line is drawn in. */
     static Component label(ResourceLocation gas) {
-        return Component.literal("■ ")
-                .withColor(colour(gas.toString()) & 0xFFFFFF)
-                .append(GasCodecs.name(gas).copy().withColor(0xFFFFFF));
+        return label(colour(gas.toString()), GasCodecs.name(gas));
+    }
+
+    private static Component label(int colour, Component name) {
+        return Component.empty()
+                .append(Component.literal("■ ").withColor(colour & 0xFFFFFF))
+                .append(name);
     }
 
     /** How tall {@link #contents} draws. */
@@ -169,10 +173,7 @@ public final class GasParts {
             rowY += Ui.ROW;
         }
         if (others > 0) {
-            Component label = Component.literal("■ ")
-                    .withColor(OTHER & 0xFFFFFF)
-                    .append(Component.translatable("gui.zas_atmos.analyzer.others")
-                            .withColor(0xFFFFFF));
+            Component label = label(OTHER, Component.translatable("gui.zas_atmos.analyzer.others"));
             row(ui, x, rowY, w, rowsFrom, rowsWidth, i, label, others, total, gas, colour, column);
         }
     }

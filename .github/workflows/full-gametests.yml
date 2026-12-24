@@ -15,7 +15,7 @@ permissions:
 jobs:
   gametests:
     name: GameTests of both mods with both loaded
-    uses: west3436/ss13-framework/.github/workflows/shared-gametests.yml@v0.3.0
+    uses: west3436/ss13-framework/.github/workflows/shared-gametests.yml@v0.3.3
     with:
       task: ":zas-atmos:runGameTestServer"
       # zas's tests must be among them. The log lists the namespaces in either

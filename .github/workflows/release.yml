@@ -23,7 +23,7 @@ jobs:
   release:
     permissions:
       contents: write
-    uses: west3436/ss13-framework/.github/workflows/shared-release.yml@v0.3.0
+    uses: west3436/ss13-framework/.github/workflows/shared-release.yml@v0.3.3
     with:
       title: ZAS³
       build: ":dist:jar :zas-ponder:jar :zas-api:jar :zas-api:sourcesJar :zas-api:plainJavadocJar"
