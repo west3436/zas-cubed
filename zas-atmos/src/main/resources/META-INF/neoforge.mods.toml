@@ -14,6 +14,10 @@ SS13-style atmospherics for ZAS³: pipes, pumps, vents, scrubbers, canisters,
 air alarms, firelocks, suits and power.
 '''
 
+# Lets a datapack's textures stand in for the TGUI look, which SS13 Framework draws in code.
+[[mixins]]
+config = "zas_atmos.mixins.json"
+
 [[dependencies.zas_atmos]]
 modId = "zas"
 type = "required"

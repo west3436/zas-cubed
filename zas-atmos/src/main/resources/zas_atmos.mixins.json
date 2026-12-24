@@ -1,0 +1,12 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "io.github.west3436.zas.atmos.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "UiMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

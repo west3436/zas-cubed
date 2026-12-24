@@ -1,0 +1,9 @@
+{
+  "textures": {
+    "window": "mypack:device/window",
+    "button": "mypack:device/button"
+  },
+  "text_colors": {
+    "title": "#404040"
+  }
+}
