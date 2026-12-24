@@ -22,7 +22,6 @@ import io.github.west3436.zas.atmos.registry.AtmosMenus;
 import io.github.west3436.zas.atmos.registry.AtmosSounds;
 import io.github.west3436.zas.atmos.registry.MovedItems;
 import io.github.west3436.zas.atmos.tool.ToolProviders;
-import io.github.west3436.zas.atmos.window.WindowSkins;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackType;
@@ -83,7 +82,6 @@ public final class ZasAtmosMod {
         Encumbrance.register(NeoForge.EVENT_BUS);
         FluidConnection.init(modBus, NeoForge.EVENT_BUS);
         MovedDevices.register(NeoForge.EVENT_BUS);
-        WindowSkins.register(modBus, NeoForge.EVENT_BUS);
     }
 
     /**

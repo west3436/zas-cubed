@@ -15,6 +15,6 @@ permissions:
 jobs:
   matrix:
     name: GameTests with the matrix's server mods
-    uses: west3436/ss13-framework/.github/workflows/shared-gametests.yml@v0.3.0
+    uses: west3436/ss13-framework/.github/workflows/shared-gametests.yml@v0.3.3
     with:
       task: ":zas-atmos:runGameTestServer -Pcompat.matrix=true"
