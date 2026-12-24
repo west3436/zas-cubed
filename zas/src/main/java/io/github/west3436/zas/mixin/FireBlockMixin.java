@@ -22,7 +22,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *   <li><b>M2</b>, {@link FireBlock}'s scheduled tick at HEAD: a fire whose cell fails the fire
  *       oxygen threshold, in a zone or, outside zones, the dimension's ambient, goes out before it
  *       ages, spreads or burns anything. Its O₂ use is {@link io.github.west3436.zas.fire.Burners}',
- *       not this tick's (FIRE-022).
+ *       not this tick's (FIRE-022). An end crystal's flame stays ({@link FireAir#needsNone}), but
+ *       without O₂ it doesn't age, spread or burn anything either.
  *   <li><b>M4</b>, NeoForge's {@code checkBurnOut}: a fire doesn't burn away a neighbouring block
  *       whose own cell fails the threshold, though the fire itself has O₂. The block's side facing
  *       the fire resolves to its own cell, or for a full block to the fire's, so a solid block the
@@ -38,10 +39,16 @@ abstract class FireBlockMixin {
             cancellable = true)
     private void zas$goOutWithoutOxygen(
             BlockState state, ServerLevel level, BlockPos pos, RandomSource random, CallbackInfo ci) {
-        if (!FireAir.sustains(level, pos)) {
-            level.removeBlock(pos, false);
-            ci.cancel();
+        if (FireAir.sustains(level, pos)) {
+            return;
         }
+        if (FireAir.needsNone(level, pos)) {
+            // As often as vanilla's fire ticks, so it is vanilla's again once there is O2.
+            level.scheduleTick(pos, state.getBlock(), 30 + random.nextInt(10));
+        } else {
+            level.removeBlock(pos, false);
+        }
+        ci.cancel();
     }
 
     @WrapMethod(
