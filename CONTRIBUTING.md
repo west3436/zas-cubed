@@ -151,11 +151,12 @@ way it nests `zas-api`.
 
 The build's common setup comes from SS13 Framework's Gradle plugins, at `framework_version`
 (see the framework's README): `io.github.west3436.ss13.conventions` on every project (Java 21,
-Spotless, NeoForge and Parchment, Central publishing), `.api` on `zas-api` (its jar's checks and
-`apiCompat`) and `.credits` on the root (`checkCredits`). What is ZAS³'s own stays in the root
-`build.gradle`: `api_range`, `processResources` and `-Pcontent`. The CI workflows call the
-framework's shared ones (`shared-build.yml`, `shared-gametests.yml`, `shared-release.yml`,
-`shared-publish.yml`) at the tag `v<framework_version>`, so raise that tag with the version.
+Spotless, NeoForge and Parchment, Central publishing, the test kit in dev runs), `.api` on
+`zas-api` (its jar's checks and `apiCompat`) and `.credits` on the root (`checkCredits`). What is
+ZAS³'s own stays in the root `build.gradle`: `api_range`, `processResources` and `-Pcontent`. The
+CI workflows call the framework's shared ones (`shared-build.yml`, `shared-gametests.yml`,
+`shared-release.yml`, `shared-publish.yml`) at the tag `v<framework_version>`, so raise that tag
+with the version.
 
 How mods depend on the API is in the wiki's [API guide](https://github.com/west3436/zas-cubed/wiki/API-Guide).
 The version policy and the compatibility check are in the
