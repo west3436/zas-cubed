@@ -1,5 +1,8 @@
 package io.github.west3436.zas.atmos.compat.jade;
 
+import io.github.west3436.ss13.compat.jade.Leads;
+import io.github.west3436.ss13.compat.jade.Output;
+import io.github.west3436.ss13.compat.jade.Row;
 import io.github.west3436.zas.api.atmosphere.Atmospheres;
 import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.mutation.GasMutations;
@@ -51,11 +54,11 @@ public final class JadeRoomReadoutTests {
     private JadeRoomReadoutTests() {}
 
     /** A reading of one row with no gases listed. */
-    private static Reading.Row only(GameTestHelper h, Reading reading, String what) {
+    private static Row only(GameTestHelper h, JadeProbe.Seen reading, String what) {
         h.assertValueEqual(reading.rows().size(), 1, what + "'s rows");
         h.assertTrue(reading.shares().isEmpty(), what + " lists the room's gases");
-        Reading.Row row = reading.rows().get(0);
-        h.assertValueEqual(row.lead(), Reading.Lead.BODY, what + "'s lead");
+        Row row = reading.rows().get(0);
+        h.assertValueEqual(row.lead(), Leads.BODY, what + "'s lead");
         return row;
     }
 
@@ -79,7 +82,7 @@ public final class JadeRoomReadoutTests {
             sensor.step();
         }
         h.assertFalse(Double.isNaN(sensor.pressure()), "the sensor read nothing in " + TRIES + " atmos ticks");
-        Reading.Row row = only(h, JadeProbe.reading(s.level, pos), "the air sensor");
+        Row row = only(h, JadeProbe.reading(s.level, pos), "the air sensor");
         h.assertTrue(Spot.close(row.kpa(), sensor.pressure()), "the sensor's kPa: " + row.kpa());
         h.assertFalse(row.hasTemperature(), "the air sensor has a temperature");
         s.clear();
@@ -121,7 +124,7 @@ public final class JadeRoomReadoutTests {
             controller.step();
         }
         h.assertFalse(Double.isNaN(controller.chamberKpa()), "the controller read no chamber pressure");
-        Reading.Row row = only(h, JadeProbe.reading(s.level, pos), "the airlock controller");
+        Row row = only(h, JadeProbe.reading(s.level, pos), "the airlock controller");
         h.assertTrue(Spot.close(row.kpa(), controller.chamberKpa()), "the chamber's kPa: " + row.kpa());
         h.assertFalse(row.hasTemperature(), "the airlock controller has a temperature");
         s.clear();
@@ -158,7 +161,7 @@ public final class JadeRoomReadoutTests {
         h.assertTrue(controller.powered(), "the controller has no power with a full buffer");
         double[] values = controller.values();
         h.assertTrue(values.length >= 2, "the powered controller read nothing in " + TRIES + " atmos ticks");
-        Reading.Row row = only(h, JadeProbe.reading(s.level, pos), "the area air controller");
+        Row row = only(h, JadeProbe.reading(s.level, pos), "the area air controller");
         h.assertTrue(Spot.close(row.kpa(), values[0]), "the room's kPa: " + row.kpa());
         h.assertTrue(Spot.close(row.kelvin(), values[1]), "the room's K: " + row.kelvin());
         h.assertTrue(row.kpa() > 50 && row.kelvin() > 200, "not the Overworld's air: " + row);
@@ -204,7 +207,7 @@ public final class JadeRoomReadoutTests {
             machine.setOn(true);
             machine.step();
             h.assertFalse(Double.isNaN(machine.roomTemperature()), what + " read no room");
-            Reading.Row row = only(h, JadeProbe.reading(s.level, pos), what);
+            Row row = only(h, JadeProbe.reading(s.level, pos), what);
             h.assertFalse(row.hasPressure(), what + " has a pressure");
             h.assertTrue(Spot.close(row.kelvin(), machine.roomTemperature()), what + "'s K: " + row.kelvin());
             h.assertTrue(
@@ -235,19 +238,19 @@ public final class JadeRoomReadoutTests {
 
         miner.setOn(true);
         miner.setGas(Spot.N2);
-        Reading reading = JadeProbe.reading(s.level, pos);
+        JadeProbe.Seen reading = JadeProbe.reading(s.level, pos);
         h.assertTrue(reading.rows().isEmpty(), "a miner that has read no room reads " + reading.rows());
-        h.assertValueEqual(reading.output(), Reading.Output.of("zas:nitrogen"), "the miner's gas");
+        h.assertValueEqual(reading.made(), new GasMade("zas:nitrogen"), "the miner's gas");
         for (int i = 0; i < TRIES && Double.isNaN(miner.roomPressure()); i++) {
             s.tick();
             miner.step();
         }
         h.assertFalse(Double.isNaN(miner.roomPressure()), "the miner read no room in " + TRIES + " atmos ticks");
         reading = JadeProbe.reading(s.level, pos);
-        Reading.Row row = only(h, reading, "the gas miner");
+        Row row = only(h, reading, "the gas miner");
         h.assertTrue(Spot.close(row.kpa(), miner.roomPressure()), "the room's kPa: " + row.kpa());
         h.assertFalse(row.hasTemperature(), "the gas miner has a temperature");
-        h.assertValueEqual(reading.output(), Reading.Output.of("zas:nitrogen"), "the miner's gas with a room");
+        h.assertValueEqual(reading.made(), new GasMade("zas:nitrogen"), "the miner's gas with a room");
         s.clear();
         h.succeed();
     }
@@ -320,22 +323,22 @@ public final class JadeRoomReadoutTests {
         controller.step();
         h.assertTrue(turbine.rpm() > 0 && turbine.powerPerTick() > 0, "the turbine made no power");
 
-        Reading reading = JadeProbe.reading(s.level, engine);
+        JadeProbe.Seen reading = JadeProbe.reading(s.level, engine);
         h.assertValueEqual(reading.rows().size(), 2, "the turbine's rows");
-        Reading.Row in = reading.rows().get(0);
-        Reading.Row out = reading.rows().get(1);
-        h.assertValueEqual(in.lead(), Reading.Lead.IN, "the chamber's lead");
-        h.assertValueEqual(out.lead(), Reading.Lead.OUT, "the exhaust's lead");
+        Row in = reading.rows().get(0);
+        Row out = reading.rows().get(1);
+        h.assertValueEqual(in.lead(), Leads.IN, "the chamber's lead");
+        h.assertValueEqual(out.lead(), Leads.OUT, "the exhaust's lead");
         h.assertTrue(Spot.close(in.kpa(), turbine.chamberPressure()), "the chamber's kPa: " + in.kpa());
         h.assertTrue(Spot.close(in.kelvin(), turbine.chamberTemperature()), "the chamber's K: " + in.kelvin());
         h.assertTrue(Spot.close(out.kpa(), turbine.exhaustPressure()), "the exhaust's kPa: " + out.kpa());
         h.assertTrue(in.kpa() > out.kpa() && out.kpa() > 0, "chamber " + in.kpa() + ", exhaust " + out.kpa());
         h.assertFalse(out.hasTemperature(), "the exhaust has a temperature");
-        Reading.Output made = Reading.Output.power(turbine.rpm(), turbine.powerPerTick());
+        Output made = new Output((float) turbine.rpm(), (float) turbine.powerPerTick());
         h.assertValueEqual(reading.output(), made, "the turbine's speed and power");
 
-        Reading desked = JadeProbe.reading(s.level, desk);
-        Reading.Row chamber = only(h, desked, "the turbine controller");
+        JadeProbe.Seen desked = JadeProbe.reading(s.level, desk);
+        Row chamber = only(h, desked, "the turbine controller");
         h.assertValueEqual(chamber.kpa(), in.kpa(), "the controller's kPa");
         h.assertValueEqual(chamber.kelvin(), in.kelvin(), "the controller's K");
         h.assertValueEqual(desked.output(), made, "the controller's speed and power");

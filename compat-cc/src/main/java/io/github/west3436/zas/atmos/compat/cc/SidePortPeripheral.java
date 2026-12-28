@@ -2,6 +2,7 @@ package io.github.west3436.zas.atmos.compat.cc;
 
 import dan200.computercraft.api.lua.LuaException;
 import dan200.computercraft.api.lua.LuaFunction;
+import io.github.west3436.ss13.compat.cc.Lua;
 import io.github.west3436.zas.atmos.filter.FilterBlockEntity;
 import io.github.west3436.zas.atmos.filter.FilterOption;
 import io.github.west3436.zas.atmos.inline.SidePortEntity;
@@ -59,7 +60,7 @@ public abstract class SidePortPeripheral<T extends SidePortEntity> extends Inlin
             GasSelection selection = filter.selection();
             Map<String, Boolean> table = new LinkedHashMap<>();
             for (FilterOption option : filter.offered()) {
-                table.put(Lua.option(option.id(), option.tag()), option.in(selection));
+                table.put(GasLua.option(option.id(), option.tag()), option.in(selection));
             }
             return table;
         }
@@ -70,7 +71,7 @@ public abstract class SidePortPeripheral<T extends SidePortEntity> extends Inlin
             FilterBlockEntity filter = device();
             GasSelection selection = filter.selection();
             for (FilterOption offered : filter.offered()) {
-                if (Lua.option(offered.id(), offered.tag()).equals(option)) {
+                if (GasLua.option(offered.id(), offered.tag()).equals(option)) {
                     if (offered.in(selection) != filtered) {
                         filter.setSelection(offered.toggled(selection));
                     }

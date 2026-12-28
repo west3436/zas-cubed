@@ -3,6 +3,7 @@ package io.github.west3436.zas.atmos.compat.cc;
 import com.google.gson.JsonObject;
 import dan200.computercraft.api.lua.LuaException;
 import dan200.computercraft.api.peripheral.IPeripheral;
+import io.github.west3436.ss13.compat.cc.Lua;
 import io.github.west3436.ss13.device.Comparators;
 import io.github.west3436.ss13.device.RedstoneControl;
 import io.github.west3436.ss13.device.RedstoneControlled;

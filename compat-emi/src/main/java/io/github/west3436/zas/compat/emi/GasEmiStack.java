@@ -3,9 +3,9 @@ package io.github.west3436.zas.compat.emi;
 import dev.emi.emi.api.render.EmiTooltipComponents;
 import dev.emi.emi.api.stack.EmiStack;
 import dev.emi.emi.api.stack.serializer.EmiStackSerializer;
+import io.github.west3436.zas.compat.viewer.GasDraw;
 import io.github.west3436.zas.compat.viewer.GasStack;
 import io.github.west3436.zas.compat.viewer.ViewerData;
-import io.github.west3436.zas.compat.viewer.ViewerDraw;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -66,13 +66,13 @@ final class GasEmiStack extends EmiStack {
     public void render(GuiGraphics graphics, int x, int y, float delta, int flags) {
         // The icon and the amount are drawn together, as an item and its count are.
         if ((flags & RENDER_ICON) != 0) {
-            ViewerDraw.gas(graphics, (flags & RENDER_AMOUNT) != 0 ? stack : GasStack.of(stack.gas()), x, y);
+            GasDraw.gas(graphics, (flags & RENDER_AMOUNT) != 0 ? stack : GasStack.of(stack.gas()), x, y);
         }
     }
 
     @Override
     public List<Component> getTooltipText() {
-        return ViewerDraw.tooltip(stack, Minecraft.getInstance().options.advancedItemTooltips);
+        return GasDraw.tooltip(stack, Minecraft.getInstance().options.advancedItemTooltips);
     }
 
     @Override
@@ -86,7 +86,7 @@ final class GasEmiStack extends EmiStack {
 
     @Override
     public Component getName() {
-        return ViewerDraw.name(stack.gas());
+        return GasDraw.name(stack.gas());
     }
 
     /** Saves a gas by its id, and loads it back if the server still defines it. */

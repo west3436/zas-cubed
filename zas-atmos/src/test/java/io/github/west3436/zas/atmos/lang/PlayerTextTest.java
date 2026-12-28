@@ -102,7 +102,6 @@ class PlayerTextTest {
     void client_007_each_mods_description_has_a_key() throws IOException {
         assertTrue(lang("zas.resources", "zas").contains("fml.menu.mods.info.description.zas"));
         assertTrue(lang("zas_atmos.resources", "zas_atmos").contains("fml.menu.mods.info.description.zas_atmos"));
-        assertTrue(lang("zas_ponder.resources", "zas_ponder").contains("fml.menu.mods.info.description.zas_ponder"));
     }
 
     /**

@@ -145,10 +145,6 @@ tasks.named('test', Test) {
     inputs.dir(ponder.file('src/main/resources/assets/zas_ponder/lang'))
     systemProperty 'zas_atmos.ponderResources', ponder.file('src/main/resources').absolutePath
     systemProperty 'zas_atmos.ponderClasses', ponderClasses.get().asFile.absolutePath
-    // And the ZAS³ Ponder addon's description, which is all the text it has.
-    def ponderAddon = project(':zas-ponder').file('src/main/resources')
-    inputs.dir(new File(ponderAddon, 'assets/zas_ponder/lang'))
-    systemProperty 'zas_ponder.resources', ponderAddon.absolutePath
     // And the Jade adapter's, which are part of this mod in the release jar. Named by path too.
     def jadeClasses = project(':compat-jade').layout.buildDirectory.dir('classes/java/main')
     dependsOn ':compat-jade:compileJava'

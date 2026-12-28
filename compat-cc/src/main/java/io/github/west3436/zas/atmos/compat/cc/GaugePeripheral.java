@@ -2,6 +2,7 @@ package io.github.west3436.zas.atmos.compat.cc;
 
 import dan200.computercraft.api.lua.LuaException;
 import dan200.computercraft.api.lua.LuaFunction;
+import io.github.west3436.ss13.compat.cc.Lua;
 import io.github.west3436.zas.atmos.analyzer.AnalyzerTarget;
 import io.github.west3436.zas.atmos.gas.GasStore;
 import io.github.west3436.zas.atmos.gauge.GaugeBlock;
@@ -49,7 +50,7 @@ public final class GaugePeripheral extends DevicePeripheral<GaugeBlockEntity> {
     @LuaFunction(mainThread = true)
     public @Nullable Map<String, Double> getContents() throws LuaException {
         GasStore gas = gas();
-        return gas == null ? null : Lua.gases(gas.moles());
+        return gas == null ? null : GasLua.gases(gas.moles());
     }
 
     /**

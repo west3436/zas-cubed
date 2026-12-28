@@ -40,7 +40,7 @@ class ScenesTest {
     private static final String LANG = "assets/zas_ponder/lang/en_us.json";
 
     /** A scene as the plugin registers it. */
-    private record Scene(List<ResourceLocation> items, String floor, String id) {}
+    private record Scene(List<ResourceLocation> items, ResourceLocation floor, String id) {}
 
     /** Thrown by the stand-in scene once it has its title, as the rest of a scene needs the game. */
     private static final class Titled extends RuntimeException {
@@ -76,7 +76,7 @@ class ScenesTest {
             List<ResourceLocation> items = List.of((ResourceLocation[]) args[0]);
             return standIn(MultiSceneBuilder.class, (builder, add, scene) -> {
                 assertEquals("addStoryBoard", add, "how a scene is registered");
-                scenes.add(new Scene(items, (String) scene[0], id((PonderStoryBoard) scene[1])));
+                scenes.add(new Scene(items, (ResourceLocation) scene[0], id((PonderStoryBoard) scene[1])));
                 return builder;
             });
         }));
@@ -111,7 +111,8 @@ class ScenesTest {
     @Test
     void every_scene_has_its_floor() {
         for (Scene scene : SCENES) {
-            String floor = "assets/" + ZasPonderScenes.NAMESPACE + "/ponder/" + scene.floor() + ".nbt";
+            String floor = "assets/" + scene.floor().getNamespace() + "/ponder/"
+                    + scene.floor().getPath() + ".nbt";
             assertNotNull(
                     ScenesTest.class.getClassLoader().getResource(floor),
                     "the scene " + scene.id() + " has no " + floor);

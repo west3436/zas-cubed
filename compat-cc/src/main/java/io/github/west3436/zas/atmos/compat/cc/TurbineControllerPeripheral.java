@@ -2,6 +2,7 @@ package io.github.west3436.zas.atmos.compat.cc;
 
 import dan200.computercraft.api.lua.LuaException;
 import dan200.computercraft.api.lua.LuaFunction;
+import io.github.west3436.ss13.compat.cc.Lua;
 import io.github.west3436.zas.api.gas.GasMixture;
 import io.github.west3436.zas.atmos.config.AtmosServerConfig;
 import io.github.west3436.zas.atmos.turbine.CompressorBlockEntity;
@@ -179,7 +180,7 @@ public final class TurbineControllerPeripheral extends DevicePeripheral<TurbineC
         Map<String, Object> table = new LinkedHashMap<>();
         table.put("pressure", buffer.pressure());
         table.put("temperature", buffer.temperature());
-        table.put("contents", Lua.gases(buffer.moles()));
+        table.put("contents", GasLua.gases(buffer.moles()));
         return table;
     }
 

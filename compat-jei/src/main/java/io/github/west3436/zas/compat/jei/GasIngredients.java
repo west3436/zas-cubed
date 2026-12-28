@@ -2,9 +2,9 @@ package io.github.west3436.zas.compat.jei;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
+import io.github.west3436.zas.compat.viewer.GasDraw;
 import io.github.west3436.zas.compat.viewer.GasStack;
 import io.github.west3436.zas.compat.viewer.ViewerData;
-import io.github.west3436.zas.compat.viewer.ViewerDraw;
 import java.util.List;
 import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.ingredients.IIngredientRenderer;
@@ -86,14 +86,14 @@ public final class GasIngredients {
     public static final class Renderer implements IIngredientRenderer<GasStack> {
         @Override
         public void render(GuiGraphics graphics, GasStack stack) {
-            ViewerDraw.gas(graphics, stack, 0, 0);
+            GasDraw.gas(graphics, stack, 0, 0);
         }
 
         // JEI 19.21 still asks for this one; newer versions reach it through the tooltip builder.
         @SuppressWarnings("removal")
         @Override
         public List<Component> getTooltip(GasStack stack, TooltipFlag flag) {
-            return ViewerDraw.tooltip(stack, flag.isAdvanced());
+            return GasDraw.tooltip(stack, flag.isAdvanced());
         }
     }
 }

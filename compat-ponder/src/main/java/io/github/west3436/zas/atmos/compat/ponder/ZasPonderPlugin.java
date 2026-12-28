@@ -1,6 +1,6 @@
 package io.github.west3436.zas.atmos.compat.ponder;
 
-import io.github.west3436.zas.atmos.compat.ponder.scene.Stage;
+import io.github.west3436.ss13.compat.ponder.Stage;
 import io.github.west3436.zas.atmos.compat.ponder.scenes.AirlockScenes;
 import io.github.west3436.zas.atmos.compat.ponder.scenes.AreaAirControllerScenes;
 import io.github.west3436.zas.atmos.compat.ponder.scenes.CanisterScenes;

@@ -38,6 +38,6 @@ public final class LargeTankPeripheral extends DevicePeripheral<LargeTankBlockEn
     /** The moles of each gas it holds, by gas id. */
     @LuaFunction(mainThread = true)
     public Map<String, Double> getContents() throws LuaException {
-        return Lua.gases(device().share().moles());
+        return GasLua.gases(device().share().moles());
     }
 }

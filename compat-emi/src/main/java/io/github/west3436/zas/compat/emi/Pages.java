@@ -5,10 +5,10 @@ import dev.emi.emi.api.EmiRegistry;
 import dev.emi.emi.api.recipe.EmiRecipeCategory;
 import dev.emi.emi.api.render.EmiRenderable;
 import io.github.west3436.zas.ZasMod;
+import io.github.west3436.zas.compat.viewer.GasDraw;
 import io.github.west3436.zas.compat.viewer.GasEntry;
 import io.github.west3436.zas.compat.viewer.GasStack;
 import io.github.west3436.zas.compat.viewer.ViewerData;
-import io.github.west3436.zas.compat.viewer.ViewerDraw;
 import io.github.west3436.zas.compat.viewer.ViewerEntries;
 import java.util.List;
 import net.minecraft.network.chat.Component;
@@ -30,7 +30,7 @@ final class Pages {
     static void register(EmiRegistry registry, List<GasEntry> gases, List<ViewerData.Reaction> reactions) {
         EmiRecipeCategory gasPages = new Category("gases", new GasEmiStack(GasStack.of(ViewerEntries.emblem(gases))));
         EmiRecipeCategory reactionPages =
-                new Category("reactions", (graphics, x, y, delta) -> ViewerDraw.reactionsIcon(graphics, x, y));
+                new Category("reactions", (graphics, x, y, delta) -> GasDraw.reactionsIcon(graphics, x, y));
         registry.addCategory(gasPages);
         registry.addCategory(reactionPages);
         for (GasEntry gas : gases) {

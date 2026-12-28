@@ -7,13 +7,14 @@ import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
 import dev.emi.emi.api.widget.SlotWidget;
 import dev.emi.emi.api.widget.WidgetHolder;
+import io.github.west3436.ss13.compat.viewer.Icon;
+import io.github.west3436.ss13.compat.viewer.ViewerDraw;
+import io.github.west3436.ss13.compat.viewer.ViewerLayout;
 import io.github.west3436.zas.ZasMod;
+import io.github.west3436.zas.compat.viewer.GasDraw;
 import io.github.west3436.zas.compat.viewer.GasEntry;
 import io.github.west3436.zas.compat.viewer.GasStack;
-import io.github.west3436.zas.compat.viewer.Icon;
 import io.github.west3436.zas.compat.viewer.ViewerData;
-import io.github.west3436.zas.compat.viewer.ViewerDraw;
-import io.github.west3436.zas.compat.viewer.ViewerLayout;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -30,7 +31,7 @@ final class ViewerRecipe implements EmiRecipe {
     private final List<GasStack> inputs;
     private final List<GasStack> catalysts;
     private final List<GasStack> outputs;
-    private final Supplier<ViewerLayout.Page> page;
+    private final Supplier<ViewerLayout.Page<GasStack>> page;
 
     private ViewerRecipe(
             EmiRecipeCategory category,
@@ -38,7 +39,7 @@ final class ViewerRecipe implements EmiRecipe {
             List<GasStack> inputs,
             List<GasStack> catalysts,
             List<GasStack> outputs,
-            Supplier<ViewerLayout.Page> page) {
+            Supplier<ViewerLayout.Page<GasStack>> page) {
         this.category = category;
         this.id = id;
         this.inputs = inputs;
@@ -51,12 +52,7 @@ final class ViewerRecipe implements EmiRecipe {
     static ViewerRecipe of(EmiRecipeCategory category, GasEntry gas) {
         List<GasStack> itself = List.of(GasStack.of(gas));
         return new ViewerRecipe(
-                category,
-                id("gas", gas.namespace(), gas.path()),
-                itself,
-                List.of(),
-                itself,
-                () -> ViewerDraw.page(gas));
+                category, id("gas", gas.namespace(), gas.path()), itself, List.of(), itself, () -> GasDraw.page(gas));
     }
 
     /** A reaction's page (COMPAT-060). Its gases never change; its values are read when it is shown. */
@@ -67,7 +63,7 @@ final class ViewerRecipe implements EmiRecipe {
                 reaction.now().reactants(),
                 reaction.now().catalysts(),
                 reaction.now().products(),
-                () -> ViewerDraw.page(reaction.now()));
+                () -> GasDraw.page(reaction.now()));
     }
 
     /** EMI's form for the id of a recipe that isn't in the recipe manager: a path that starts with a slash. */
@@ -117,7 +113,7 @@ final class ViewerRecipe implements EmiRecipe {
 
     @Override
     public void addWidgets(WidgetHolder widgets) {
-        ViewerLayout.Page laidOut = page.get();
+        ViewerLayout.Page<GasStack> laidOut = page.get();
         if (laidOut.arrowX() >= 0) {
             widgets.addTexture(
                     EmiTexture.EMPTY_ARROW,
@@ -134,7 +130,7 @@ final class ViewerRecipe implements EmiRecipe {
             widgets.addTooltipText(
                     List.of(ViewerDraw.text(chip.chip().hint())), chip.x(), chip.y(), chip.width(), Icon.SIZE);
         }
-        for (ViewerLayout.Slot slot : laidOut.slots()) {
+        for (ViewerLayout.Slot<GasStack> slot : laidOut.slots()) {
             SlotWidget widget = widgets.addSlot(new GasEmiStack(slot.stack()), slot.x(), slot.y())
                     .catalyst(slot.role() == ViewerLayout.Role.CATALYST);
             // Only what the reaction gives is "made by" this page.

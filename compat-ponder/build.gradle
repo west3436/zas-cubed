@@ -3,29 +3,39 @@ apply plugin: 'net.neoforged.moddev'
 // The Ponder scenes (CLIENT-023): a scene for each device and tool. Their classes are part of
 // zas_atmos and ship in the release jar, where only zas_atmos's PonderGate loads them, on a client
 // that has Ponder, so the game runs the same without it (NFR-022). Ponder is never in the release
-// jar: Create nests it, and so does the ZAS³ Ponder addon (:zas-ponder) for players without Create.
+// jar: Create nests it, and so does SS13 Framework's addon, SS13 Ponder, for players without Create.
+// The scenes are built with the framework's helpers, and stand on its floors.
 
 evaluationDependsOn(':zas-atmos')
 
 // What the GameTest server loads beside the release jar (-Pponder.from):
 //   create        Create, which nests Ponder and Flywheel (the default);
-//   create+addon  Create and the ZAS³ Ponder addon as this build makes it;
-//   released      the ZAS³ Ponder addon as release 1.0.0 shipped it, which holds its own scenes.
+//   addon         SS13 Ponder, the addon for players without Create, on its own (CLIENT-025);
+//   create+addon  Create and SS13 Ponder;
+//   addon+old     SS13 Ponder and ZAS³ Ponder, the addon it takes the place of, as release 1.3.0
+//                 shipped that: a player may have both;
+//   released      ZAS³ Ponder as release 1.0.0 shipped it, which holds its own scenes.
 // -Pcreate.version=<version> picks another Create, as Modrinth names it. `unsupported` is the last
 // one whose Ponder is older than the scenes support, where they stay off (COMPAT-002).
 def ponderFrom = providers.gradleProperty('ponder.from').getOrElse('create')
-if (!(ponderFrom in ['create', 'create+addon', 'released'])) {
-    throw new GradleException("-Pponder.from is create, create+addon or released, not '${ponderFrom}'")
+if (!(ponderFrom in ['create', 'addon', 'create+addon', 'addon+old', 'released'])) {
+    throw new GradleException(
+            "-Pponder.from is create, addon, create+addon, addon+old or released, not '${ponderFrom}'")
 }
-def withCreate = ponderFrom != 'released'
+def withCreate = ponderFrom in ['create', 'create+addon']
+def withAddon = ponderFrom in ['addon', 'create+addon', 'addon+old']
 def createChosen = providers.gradleProperty('create.version').getOrElse(create_version)
 def createRun = createChosen == 'unsupported' ? create_unsupported_version : createChosen
 
-// The addon as release 1.0.0 shipped it. Players have it, and it registers its own copy of the
-// scenes, so the ones in the release jar must stand down beside it. The SHA-256 is its line in that
-// release's SHA256SUMS.txt.
-def releasedAddonVersion = '1.0.0'
-def releasedAddonSha256 = '3a20b4820c6ff012b5a87fc54e04140c47a18d30bd369ecb51cdac5f61716436'
+// ZAS³ Ponder, which players have from ZAS³'s own releases up to 1.3.0. Release 1.0.0's registers its
+// own copy of the scenes, so the ones in the release jar must stand down beside it. The later ones
+// hold no code. Each SHA-256 is the jar's line in that release's SHA256SUMS.txt.
+def releasedAddonVersion = ponderFrom == 'addon+old' ? '1.3.0' : '1.0.0'
+def releasedAddonSha256 = [
+    '1.0.0': '3a20b4820c6ff012b5a87fc54e04140c47a18d30bd369ecb51cdac5f61716436',
+    '1.3.0': 'fcc048dbb6ab30bd60c5be2eeeacd22ab0f74d9de53b50989add46fd21356fd8',
+][releasedAddonVersion]
+def withReleasedAddon = ponderFrom in ['addon+old', 'released']
 
 repositories {
     exclusiveContent {
@@ -77,7 +87,7 @@ configurations {
     }
 }
 
-// Detached, so that nothing but the released variant's run ever resolves it.
+// Detached, so that nothing but the runs with a released addon ever resolves it.
 def releasedAddon = configurations.detachedConfiguration(
         dependencies.create("io.github.west3436:zas_ponder:${releasedAddonVersion}"))
 releasedAddon.transitive = false
@@ -148,7 +158,7 @@ dependencies {
     // Compile-only, never bundled: the scenes are optional (NFR-022). The oldest Ponder they
     // support, so that they use nothing newer.
     compileOnly "net.createmod.ponder:ponder-neoforge:${ponder_floor_version}"
-    // For the dev client: the copies the addon nests.
+    // For the dev client: the copies SS13 Ponder nests.
     runtimeOnly "net.createmod.ponder:ponder-neoforge:${ponder_version}"
     runtimeOnly "dev.engine-room.flywheel:flywheel-neoforge-1.21.1:${flywheel_version}"
 
@@ -162,55 +172,7 @@ dependencies {
     testImplementation "io.github.west3436:ss13-framework-testkit:${framework_version}"
 }
 
-// The 3 × 3 to 9 × 9 floors the scenes stand on, Ponder's usual white concrete and snow, written as
-// structure files so no binary is kept in the repository. Each scene builds the rest itself. Ponder
-// changes no block outside what the structure placed, so one block of air in the top corner makes
-// each stage a cube.
-def ponderStages = tasks.register('generatePonderStages') {
-    def out = layout.buildDirectory.dir('generated/ponderStages')
-    outputs.dir(out)
-    doLast {
-        [3, 5, 7, 9].each { size ->
-            def file = out.get().file("assets/zas_atmos/ponder/stage_${size}.nbt").asFile
-            file.parentFile.mkdirs()
-            file.withOutputStream { raw ->
-                def nbt = new DataOutputStream(new java.util.zip.GZIPOutputStream(raw))
-                def name = { String s -> nbt.writeShort(s.getBytes('UTF-8').length); nbt.write(s.getBytes('UTF-8')) }
-                def ints = { String key, List<Integer> values ->
-                    nbt.writeByte(9); name(key); nbt.writeByte(3); nbt.writeInt(values.size())
-                    values.each { nbt.writeInt(it) }
-                }
-                def block = { List<Integer> pos, int state ->
-                    ints('pos', pos)
-                    nbt.writeByte(3); name('state'); nbt.writeInt(state)
-                    nbt.writeByte(0)
-                }
-                nbt.writeByte(10); name('')
-                ints('size', [size, size, size])
-                def palette = ['minecraft:white_concrete', 'minecraft:snow_block', 'minecraft:air']
-                nbt.writeByte(9); name('palette'); nbt.writeByte(10); nbt.writeInt(palette.size())
-                palette.each {
-                    nbt.writeByte(8); name('Name'); name(it); nbt.writeByte(0)
-                }
-                nbt.writeByte(9); name('blocks'); nbt.writeByte(10); nbt.writeInt(size * size + 1)
-                for (int x = 0; x < size; x++) {
-                    for (int z = 0; z < size; z++) {
-                        block([x, 0, z], (x + z) % 2)
-                    }
-                }
-                block([size - 1, size - 1, size - 1], 2)
-                nbt.writeByte(9); name('entities'); nbt.writeByte(10); nbt.writeInt(0)
-                // 1.21.1's data version.
-                nbt.writeByte(3); name('DataVersion'); nbt.writeInt(3955)
-                nbt.writeByte(0)
-                nbt.close()
-            }
-        }
-    }
-}
-sourceSets.main.resources.srcDir(ponderStages)
-
-// The release jar plus the tests and their empty structure. The released addon accepts zas_atmos
+// The release jar plus the tests and their empty structure. Release 1.0.0's addon accepts zas_atmos
 // 1.0.0 and no other version, so beside it the release jar is given that version whatever this
 // build's is: the check is of the scenes' code beside the addon's.
 def adapterTestJar = tasks.register('adapterTestJar', Jar) {
@@ -236,10 +198,10 @@ dependencies {
     if (withCreate) {
         gametestRunRuntimeOnly "maven.modrinth:create:${createRun}"
     }
-    if (ponderFrom == 'create+addon') {
-        gametestRunRuntimeOnly(project(':zas-ponder')) { transitive = false }
+    if (withAddon) {
+        gametestRunRuntimeOnly("io.github.west3436:ss13-ponder:${framework_version}") { transitive = false }
     }
-    if (ponderFrom == 'released') {
+    if (withReleasedAddon) {
         gametestRunRuntimeOnly files(releasedAddon)
     }
 }
@@ -251,7 +213,7 @@ tasks.matching { it.name == 'runAdapterGameTestServer' }.configureEach {
         delete layout.buildDirectory.dir('adapterRun/world')
         delete layout.buildDirectory.dir('adapterRun/logs')
         delete layout.buildDirectory.file('adapterRun/class-load.log')
-        if (ponderFrom == 'released') {
+        if (withReleasedAddon) {
             def jar = releasedAddon.singleFile
             def sha256 = java.security.MessageDigest.getInstance('SHA-256').digest(jar.bytes).encodeHex().toString()
             if (sha256 != releasedAddonSha256) {

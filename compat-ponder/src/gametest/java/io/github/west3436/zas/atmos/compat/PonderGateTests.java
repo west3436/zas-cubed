@@ -40,6 +40,9 @@ public final class PonderGateTests {
     /** The scenes' package, which only a client with Ponder loads. */
     private static final String SCENES = "io.github.west3436.zas.atmos.compat.ponder.";
 
+    /** SS13 Ponder's mod id: the addon that brings Ponder to players without Create. */
+    private static final String ADDON = "ss13_ponder";
+
     /** What the one warning says, up to the versions. */
     private static final String WARNING = "The Ponder scenes are off";
 
@@ -47,24 +50,31 @@ public final class PonderGateTests {
      * What a run loads, and what the switch makes of it with the content on.
      *
      * @param create Create's version as its mod metadata gives it, or null if the run has no Create
-     * @param addon whether the ZAS³ Ponder addon is loaded
+     * @param addons which of the two addons are loaded: SS13 Ponder, and ZAS³ Ponder, whose place it
+     *     takes
      * @param ponder the Ponders that may load: FML takes one copy that every mod nesting Ponder
      *     accepts, and not always the newest
      * @param verdict what a client with these mods does
      */
-    private record Run(@Nullable String create, boolean addon, Set<String> ponder, Verdict verdict) {}
+    private record Run(@Nullable String create, Set<String> addons, Set<String> ponder, Verdict verdict) {}
 
     private static final Map<String, Run> RUNS = Map.of(
             // Create 6.0.10 nests Ponder 1.0.82, the oldest the scenes support, and is the newest Create.
-            "create 6.0.10+mc1.21.1", new Run("6.0.10", false, Set.of("1.0.82+mc1.21.1"), Verdict.ON),
+            "create 6.0.10+mc1.21.1", new Run("6.0.10", Set.of(), Set.of("1.0.82+mc1.21.1"), Verdict.ON),
             // Create 6.0.9 nests Ponder 1.0.81.
-            "create mc1.21.1-6.0.9", new Run("6.0.9", false, Set.of("1.0.81+mc1.21.1"), Verdict.UNSUPPORTED),
-            // The addon as this build makes it holds no scenes. It and Create each accept the other's
-            // Ponder, and FML loads either: the scenes are on with both.
+            "create mc1.21.1-6.0.9", new Run("6.0.9", Set.of(), Set.of("1.0.81+mc1.21.1"), Verdict.UNSUPPORTED),
+            // SS13 Ponder alone, for a player without Create (CLIENT-025). It holds no scenes, so
+            // zas_atmos's are on (CLIENT-024).
+            "addon", new Run(null, Set.of(ADDON), Set.of("1.0.87+mc1.21.1"), Verdict.ON),
+            // It and Create each accept the other's Ponder, and FML loads either: the scenes are on
+            // with both.
             "create+addon 6.0.10+mc1.21.1",
-                    new Run("6.0.10", true, Set.of("1.0.82+mc1.21.1", "1.0.87+mc1.21.1"), Verdict.ON),
-            // The addon as release 1.0.0 shipped it registers its own copy of the scenes.
-            "released", new Run(null, true, Set.of("1.0.87+mc1.21.1"), Verdict.ADDON_HAS_SCENES));
+                    new Run("6.0.10", Set.of(ADDON), Set.of("1.0.82+mc1.21.1", "1.0.87+mc1.21.1"), Verdict.ON),
+            // A player who had ZAS³ Ponder and adds SS13 Ponder. Both nest the same Ponder, which loads
+            // once, and neither holds scenes.
+            "addon+old", new Run(null, Set.of(ADDON, PonderGate.ADDON), Set.of("1.0.87+mc1.21.1"), Verdict.ON),
+            // ZAS³ Ponder as release 1.0.0 shipped it registers its own copy of the scenes.
+            "released", new Run(null, Set.of(PonderGate.ADDON), Set.of("1.0.87+mc1.21.1"), Verdict.ADDON_HAS_SCENES));
 
     private PonderGateTests() {}
 
@@ -91,15 +101,18 @@ public final class PonderGateTests {
 
     /**
      * The server started with the mods the run asked for, and the switch reads them as the table
-     * says: on with Create's Ponder or the addon's, off with an older Ponder, with the released
-     * addon's own scenes and with the content off (CONT-155).
+     * says: on with Create's Ponder or an addon's, off with an older Ponder, with release 1.0.0's
+     * own scenes and with the content off (CONT-155).
      */
     @GameTest(template = "empty", batch = BATCH)
     public static void compat_004_the_switch_reads_what_is_installed(GameTestHelper h) {
         Run run = run();
         h.assertTrue(FMLEnvironment.dist == Dist.DEDICATED_SERVER, "not a dedicated server");
         h.assertValueEqual(String.valueOf(installed("create")), String.valueOf(run.create()), "the Create loaded");
-        h.assertValueEqual(installed(PonderGate.ADDON) != null, run.addon(), "whether the addon is loaded");
+        for (String addon : new String[] {ADDON, PonderGate.ADDON}) {
+            h.assertValueEqual(
+                    installed(addon) != null, run.addons().contains(addon), "whether " + addon + " is loaded");
+        }
         String ponder = installed(PonderGate.PONDER);
         h.assertTrue(
                 ponder != null && run.ponder().contains(ponder),
@@ -123,7 +136,8 @@ public final class PonderGateTests {
         for (String file : new String[] {
             PonderGate.ENTRY.replace('.', '/') + ".class",
             "assets/zas_ponder/lang/en_us.json",
-            "assets/zas_atmos/ponder/stage_5.nbt"
+            // The floors are SS13 Framework's, which the release jar nests.
+            "assets/ss13_framework/ponder/stage_5.nbt"
         }) {
             h.assertTrue(jar.getResource(file) != null, "the release jar has no " + file);
         }

@@ -24,7 +24,7 @@ class PonderGateTest {
     /** The Ponder that Create 6.0.10 nests, the oldest supported. */
     private static final String CREATES = "1.0.82+mc1.21.1";
 
-    /** The Ponder that the ZAS³ Ponder addon nests. */
+    /** The Ponder that SS13 Ponder nests. */
     private static final String ADDONS = "1.0.87+mc1.21.1";
 
     @Test

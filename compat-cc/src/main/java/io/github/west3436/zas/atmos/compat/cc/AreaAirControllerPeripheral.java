@@ -3,6 +3,7 @@ package io.github.west3436.zas.atmos.compat.cc;
 import dan200.computercraft.api.lua.LuaException;
 import dan200.computercraft.api.lua.LuaFunction;
 import dan200.computercraft.api.peripheral.IComputerAccess;
+import io.github.west3436.ss13.compat.cc.Lua;
 import io.github.west3436.zas.api.mutation.PinOutcome;
 import io.github.west3436.zas.atmos.controller.AreaAirControllerBlockEntity;
 import io.github.west3436.zas.atmos.controller.CentralClaims;

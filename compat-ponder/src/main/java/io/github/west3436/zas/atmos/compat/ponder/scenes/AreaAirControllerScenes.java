@@ -1,11 +1,11 @@
 package io.github.west3436.zas.atmos.compat.ponder.scenes;
 
-import io.github.west3436.zas.atmos.compat.ponder.scene.Build;
+import io.github.west3436.ss13.compat.ponder.Build;
+import io.github.west3436.ss13.compat.ponder.Hand;
+import io.github.west3436.ss13.compat.ponder.Say;
+import io.github.west3436.ss13.compat.ponder.Stage;
 import io.github.west3436.zas.atmos.compat.ponder.scene.Gas;
-import io.github.west3436.zas.atmos.compat.ponder.scene.Hand;
 import io.github.west3436.zas.atmos.compat.ponder.scene.Power;
-import io.github.west3436.zas.atmos.compat.ponder.scene.Say;
-import io.github.west3436.zas.atmos.compat.ponder.scene.Stage;
 import io.github.west3436.zas.atmos.controller.AreaAirControllerBlock;
 import io.github.west3436.zas.atmos.controller.ControllerStatus;
 import io.github.west3436.zas.atmos.power.GeneratorBlock;

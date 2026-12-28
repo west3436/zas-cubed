@@ -8,16 +8,18 @@ can leave Ponder and Flywheel out (NFR-022).
 ## When they're on
 
 Ponder comes with Create, which nests it and Flywheel. For players without
-Create, the ZAS³ Ponder addon ([zas-ponder](../zas-ponder/README.md)) nests the
-two and holds nothing else. `zas_atmos`'s `PonderGate` decides, once, as a client
-sets up:
+Create, SS13 Ponder (`ss13_ponder`),
+[SS13 Framework](https://github.com/west3436/ss13-framework)'s addon, nests the
+two and holds nothing else. It took the place of ZAS³ Ponder (`zas_ponder`), which
+ZAS³ released up to 1.3.0 and which still works. `zas_atmos`'s `PonderGate`
+decides, once, as a client sets up:
 
 | Installed | The scenes |
 |---|---|
 | No Ponder | Off. Nothing is loaded, and nothing is logged above debug |
-| Create 6.0.10 or later, or the addon, or both | On, once |
+| Create 6.0.10 or later, SS13 Ponder, ZAS³ Ponder from 1.1.0 on, or any of them together | On, once |
 | A Ponder outside the range, such as Create 6.0.9's 1.0.81 | Off, with one warning |
-| The addon as release 1.0.0 shipped it, which holds its own copy of the scenes | Off: that copy registers itself, so each scene is there once |
+| ZAS³ Ponder as release 1.0.0 shipped it, which holds its own copy of the scenes | Off: that copy registers itself, so each scene is there once |
 | Anything, with the content off in `zas_atmos-startup.toml` | Off: there are no items to explain |
 
 The range is `PonderGate.SUPPORTED`. The scenes compile against its first
@@ -28,9 +30,9 @@ version, `ponder_floor_version` in `gradle.properties`, which is the copy Create
 version range. A range there would stop the game when the installed Create is
 outside it; without one the entry can't. The gate checks Ponder's version itself.
 
-The scenes' ids, tag, text keys and floors are under `zas_atmos`, the mod they
-are part of. Ponder heads a mod's tags in its index with the name of the mod
-that has the tags' namespace as its id, so the heading reads "ZAS³ Atmospherics"
+The scenes' ids, tag and text keys are under `zas_atmos`, the mod they are part
+of. Ponder heads a mod's tags in its index with the name of the mod that has the
+tags' namespace as its id, so the heading reads "ZAS³ Atmospherics"
 with Create's Ponder and with the addon's. The text is in a language file of its
 own, in the `zas_ponder` resource folder: the release jar can hold only one
 `assets/zas_atmos/lang/en_us.json`, which is the content's.
@@ -45,10 +47,11 @@ own, in the `zas_ponder` resource folder: the release jar can hold only one
 - `./gradlew :compat-ponder:runAdapterGameTestServer` loads the built release jar
   on a dedicated GameTest server with Create, and checks what the gate makes of
   it and that the server loads none of the scenes' classes. `-Pponder.from=`
-  picks what else is there: `create` (the default), `create+addon` (Create and the
-  addon as this build makes it) or `released` (the addon as release 1.0.0 shipped
-  it). `-Pcreate.version=unsupported` uses Create 6.0.9, and `-Pcontent=off`
-  turns the content off. The
+  picks what else is there: `create` (the default), `addon` (SS13 Ponder, from
+  Maven Central at `framework_version`), `create+addon`, `addon+old` (SS13 Ponder
+  and ZAS³ Ponder 1.3.0) or `released` (ZAS³ Ponder 1.0.0).
+  `-Pcreate.version=unsupported` uses Create 6.0.9, and `-Pcontent=off` turns the
+  content off. The
   [Adapter tests](https://github.com/west3436/zas-cubed/actions/workflows/compat-adapters.yml)
   workflow runs each.
 - A server can't show the scenes registering, which only a client does. After a
@@ -80,12 +83,15 @@ own, in the `zas_ponder` resource folder: the release jar can hold only one
 
 ## The helpers
 
-Everything in `scene/` is shared, so a new scene needs little of Ponder's own API.
+`Stage`, `Build`, `Hand` and `Say` are SS13 Framework's (`compat.ponder`; see
+[its guide](https://github.com/west3436/ss13-framework/blob/main/docs/compat-helpers.md)),
+which Expedition and NT Engineering can use too. `Gas` and `Power` are in
+`scene/`. A new scene needs little of Ponder's own API.
 
 - `Stage`: the floors, from `SMALL` (3 × 3) to `HUGE` (9 × 9), and `open`. The
-  build makes each floor (`generatePonderStages`) as a cube that is air above the
-  first layer, because Ponder ignores blocks set outside a floor's bounds. A scene
-  on a 5 × 5 floor has 5 blocks of height, the floor included.
+  framework ships each floor as a cube that is air above the first layer,
+  because Ponder ignores blocks set outside a floor's bounds. A scene on a 5 × 5
+  floor has 5 blocks of height, the floor included.
 - `Build`
   - `place` sets a block out of sight.
   - `drop` and `reveal` place a block, join it to its neighbours, show it and wait
@@ -199,7 +205,7 @@ scale, so a scene is small at scale 2; scrolling zooms in.
 ## Versions
 
 The scenes compile against Ponder 1.0.82, the copy Create 6.0.10 nests, and the
-dev client runs with Ponder 1.0.87 and Flywheel 1.0.7, the copies the addon
-nests. All four versions are in `gradle.properties`. With Create and the addon
-both installed, FML loads one copy of each that both accept, and not always the
+dev client runs with Ponder 1.0.87 and Flywheel 1.0.7, the copies SS13 Ponder
+nests. The versions are in `gradle.properties`. With Create and the addon both
+installed, FML loads one copy of each that both accept, and not always the
 newer: the scenes are on with either.

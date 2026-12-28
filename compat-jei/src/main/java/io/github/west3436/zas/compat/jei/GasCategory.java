@@ -1,11 +1,12 @@
 package io.github.west3436.zas.compat.jei;
 
+import io.github.west3436.ss13.compat.viewer.ViewerDraw;
+import io.github.west3436.ss13.compat.viewer.ViewerLayout;
 import io.github.west3436.zas.ZasMod;
+import io.github.west3436.zas.compat.viewer.GasDraw;
 import io.github.west3436.zas.compat.viewer.GasEntry;
 import io.github.west3436.zas.compat.viewer.GasStack;
-import io.github.west3436.zas.compat.viewer.ViewerDraw;
 import io.github.west3436.zas.compat.viewer.ViewerEntries;
-import io.github.west3436.zas.compat.viewer.ViewerLayout;
 import java.util.List;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.builder.ITooltipBuilder;
@@ -62,7 +63,7 @@ final class GasCategory implements IRecipeCategory<GasEntry> {
     public int getHeight() {
         if (height < 0) {
             height = gases.stream()
-                    .mapToInt(gas -> ViewerDraw.page(gas).height())
+                    .mapToInt(gas -> GasDraw.page(gas).height())
                     .max()
                     .orElse(ViewerLayout.SLOT);
         }
@@ -71,7 +72,7 @@ final class GasCategory implements IRecipeCategory<GasEntry> {
 
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, GasEntry gas, IFocusGroup focuses) {
-        Pages.slots(builder, ViewerDraw.page(gas));
+        Pages.slots(builder, GasDraw.page(gas));
         // The slot is an input, so this makes the page one of the gas's recipes too.
         builder.addInvisibleIngredients(RecipeIngredientRole.OUTPUT)
                 .addIngredient(GasIngredients.TYPE, GasStack.of(gas));
@@ -79,13 +80,13 @@ final class GasCategory implements IRecipeCategory<GasEntry> {
 
     @Override
     public void draw(GasEntry gas, IRecipeSlotsView slots, GuiGraphics graphics, double mouseX, double mouseY) {
-        ViewerDraw.page(graphics, ViewerDraw.page(gas));
+        ViewerDraw.page(graphics, GasDraw.page(gas));
     }
 
     @Override
     public void getTooltip(
             ITooltipBuilder tooltip, GasEntry gas, IRecipeSlotsView slots, double mouseX, double mouseY) {
-        Pages.hint(tooltip, ViewerDraw.page(gas), mouseX, mouseY);
+        Pages.hint(tooltip, GasDraw.page(gas), mouseX, mouseY);
     }
 
     @Override

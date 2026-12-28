@@ -34,11 +34,11 @@ public final class ZasJadePlugin implements IWailaPlugin {
             return;
         }
         // Every device but the tank holder is an AtmosDevice. Those with nothing to read are never
-        // asked about: see ReadoutData.shouldRequestData.
-        registration.registerBlockDataProvider(ReadoutData.INSTANCE, AtmosDevice.class);
-        registration.registerBlockDataProvider(ReadoutData.INSTANCE, TankHolderBlockEntity.class);
+        // asked about: see DeviceReadings.reads.
+        registration.registerBlockDataProvider(DeviceReadout.DATA, AtmosDevice.class);
+        registration.registerBlockDataProvider(DeviceReadout.DATA, TankHolderBlockEntity.class);
         // A large tank's upper half has no block entity, so it is found by its block.
-        registration.registerBlockDataProvider(ReadoutData.INSTANCE, LargeTankBlock.class);
+        registration.registerBlockDataProvider(DeviceReadout.DATA, LargeTankBlock.class);
     }
 
     @Override
@@ -48,7 +48,7 @@ public final class ZasJadePlugin implements IWailaPlugin {
         }
         // On every block: it draws only where the server sent a reading, so it needs no list of
         // the devices' block classes.
-        registration.registerBlockComponent(ReadoutTooltip.INSTANCE, Block.class);
+        registration.registerBlockComponent(DeviceTooltip.create(), Block.class);
     }
 
     /** Whether there is anything to read, and a Jade the adapter supports to show it. */

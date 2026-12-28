@@ -241,7 +241,8 @@ public final class ReleaseJarTests {
         ClassLoader jar = ReleaseJarTests.class.getClassLoader();
         for (String file : new String[] {
             JADE_ADAPTER.replace('.', '/') + "/ZasJadePlugin.class",
-            "assets/zas_atmos/textures/gui/sprites/jade/pressure.png"
+            // The readout's icons are SS13 Framework's, which the release jar nests.
+            "assets/ss13_framework/textures/gui/sprites/jade/pressure.png"
         }) {
             h.assertTrue(jar.getResource(file) != null, "the release jar has no " + file);
         }
@@ -592,7 +593,7 @@ public final class ReleaseJarTests {
      */
     @GameTest(template = "empty")
     public static void client_023_nothing_of_the_ponder_scenes_loads_without_ponder(GameTestHelper h) {
-        for (String mod : new String[] {"ponder", "flywheel", "create", "zas_ponder"}) {
+        for (String mod : new String[] {"ponder", "flywheel", "create", "zas_ponder", "ss13_ponder"}) {
             h.assertFalse(ModList.get().isLoaded(mod), mod + " is on the release check's server");
         }
         // They ship: these are looked up as files, which loads nothing.
@@ -601,7 +602,8 @@ public final class ReleaseJarTests {
             PonderGate.ENTRY.replace('.', '/') + ".class",
             PONDER_SCENES.replace('.', '/') + "/ZasPonderPlugin.class",
             "assets/zas_ponder/lang/en_us.json",
-            "assets/zas_atmos/ponder/stage_5.nbt"
+            // The floors are SS13 Framework's, which the release jar nests.
+            "assets/ss13_framework/ponder/stage_5.nbt"
         }) {
             h.assertTrue(jar.getResource(file) != null, "the release jar has no " + file);
         }

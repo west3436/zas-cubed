@@ -4,19 +4,27 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.west3436.ss13.compat.viewer.Icon;
+import io.github.west3436.ss13.compat.viewer.Line;
+import io.github.west3436.ss13.compat.viewer.ViewerLayout;
 import io.github.west3436.zas.engine.fire.FireSettings;
 import io.github.west3436.zas.engine.gas.GasRegistry;
 import io.github.west3436.zas.engine.reaction.ReactionDefinition;
 import io.github.west3436.zas.reaction.ReactionFormatTest;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.ToIntFunction;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
-/** Where a page's parts go (COMPAT-060, COMPAT-061): everything is on the page and nothing overlaps. */
-class ViewerLayoutTest {
+/**
+ * Where a gas's and a reaction's page puts its parts (COMPAT-060, COMPAT-061): everything is on the page
+ * and nothing overlaps. SS13 Framework's tests cover the layout itself.
+ */
+class GasPagesTest {
     /** Six pixels a character, about the game's font, with a translated line as long as its key's arguments. */
     private static final ToIntFunction<Line> WIDTH = line -> 6
             * switch (line) {
@@ -31,7 +39,7 @@ class ViewerLayoutTest {
                 ViewerEntries.reactions(registry, ReactionFormatTest.shippedReactions(), FireSettings.DEFAULT);
         assertEquals(5, entries.size());
         for (ReactionEntry entry : entries) {
-            ViewerLayout.Page page = ViewerLayout.reaction(entry, WIDTH);
+            ViewerLayout.Page<GasStack> page = GasPages.reaction(entry, WIDTH);
             String name = entry.path();
             sound(page, name);
             assertEquals(
@@ -45,7 +53,7 @@ class ViewerLayoutTest {
                     page.chips().stream().map(ViewerLayout.PlacedChip::chip).toList(),
                     name);
             // What it takes is left of the arrow and what it gives is right of it, on one row.
-            for (ViewerLayout.Slot slot : page.slots()) {
+            for (ViewerLayout.Slot<GasStack> slot : page.slots()) {
                 assertEquals(0, slot.y(), name);
                 if (slot.role() == ViewerLayout.Role.INPUT) {
                     assertTrue(slot.x() + ViewerLayout.SLOT <= page.arrowX(), name);
@@ -71,10 +79,10 @@ class ViewerLayoutTest {
                 }
                 """).orElseThrow();
         ReactionEntry entry = ViewerEntries.reaction(registry, big, FireSettings.DEFAULT, false);
-        ViewerLayout.Page page = ViewerLayout.reaction(entry, WIDTH);
+        ViewerLayout.Page<GasStack> page = GasPages.reaction(entry, WIDTH);
         sound(page, "big");
         assertEquals(11, page.slots().size());
-        List<ViewerLayout.Slot> catalysts = page.slots().stream()
+        List<ViewerLayout.Slot<GasStack>> catalysts = page.slots().stream()
                 .filter(slot -> slot.role() == ViewerLayout.Role.CATALYST)
                 .toList();
         assertEquals(2, catalysts.size());
@@ -88,26 +96,12 @@ class ViewerLayoutTest {
     }
 
     @Test
-    void compat_060_a_reaction_that_takes_nothing_has_only_its_products() {
-        ReactionEntry entry = new ReactionEntry(
-                "p:from_nothing",
-                false,
-                List.of(),
-                List.of(new GasStack(new GasEntry("p:a", "gas.p.a", "A", 0.01, 20, 0xFFFFFF, List.of()), 1)),
-                List.of(),
-                List.of());
-        ViewerLayout.Page page = ViewerLayout.reaction(entry, WIDTH);
-        sound(page, "from nothing");
-        assertEquals(1, page.slots().size());
-        assertEquals(ViewerLayout.SLOT, page.height());
-    }
-
-    @Test
     void compat_061_every_shipped_gas_fits_its_page() throws IOException {
         for (GasEntry gas : ViewerEntries.gases(ViewerEntriesTest.shipped())) {
-            ViewerLayout.Page page = ViewerLayout.gas(gas, WIDTH);
+            ViewerLayout.Page<GasStack> page = GasPages.gas(gas, WIDTH);
             sound(page, gas.id());
-            assertEquals(List.of(new ViewerLayout.Slot(0, 0, GasStack.of(gas), ViewerLayout.Role.INPUT)), page.slots());
+            assertEquals(
+                    List.of(new ViewerLayout.Slot<>(0, 0, GasStack.of(gas), ViewerLayout.Role.INPUT)), page.slots());
             assertEquals(-1, page.arrowX(), "a gas has no arrow");
             assertEquals(
                     List.of(Line.keyOr(gas.nameKey(), ""), Line.plain(gas.formula())),
@@ -126,41 +120,31 @@ class ViewerLayoutTest {
         }
     }
 
+    /** The tags' own icons are inside the sheet as it ships. */
     @Test
-    void compat_060_text_too_long_for_the_page_stays_on_it() {
-        Line endless = Line.plain("x".repeat(60));
-        ReactionEntry entry = new ReactionEntry(
-                "p:wordy", false, List.of(), List.of(), List.of(), List.of(new Chip(Icon.GEAR, endless, Line.NONE)));
-        ViewerLayout.Page page = ViewerLayout.reaction(entry, WIDTH);
-        sound(page, "wordy");
-        assertEquals(ViewerLayout.WIDTH, page.chips().get(0).width(), "the chip is cut to the page");
-
-        GasEntry tagged = new GasEntry("p:a", "gas.p.a", "A", 0.01, 20, 0xFFFFFF, List.of("p:" + "y".repeat(60)));
-        sound(ViewerLayout.gas(tagged, WIDTH), "tagged");
-    }
-
-    @Test
-    void compat_060_the_pointer_finds_the_chip_it_is_on() throws IOException {
-        GasRegistry registry = ViewerEntriesTest.shipped();
-        ReactionEntry entry = ViewerEntries.reactions(
-                        registry, ReactionFormatTest.shippedReactions(), FireSettings.DEFAULT)
-                .get(0);
-        ViewerLayout.Page page = ViewerLayout.reaction(entry, WIDTH);
-        for (ViewerLayout.PlacedChip chip : page.chips()) {
-            assertEquals(Optional.of(chip.chip().hint()), page.hintAt(chip.x(), chip.y()));
-            assertEquals(
-                    Optional.of(chip.chip().hint()),
-                    page.hintAt(chip.x() + chip.width() - 1, chip.y() + Icon.SIZE - 1));
+    void compat_061_the_gas_icons_sheet_has_the_size_it_is_drawn_at() throws IOException {
+        BufferedImage sheet = ImageIO.read(Path.of(System.getProperty("zas.resources"))
+                .resolve("assets/zas")
+                .resolve(GasIcons.SHEET.getPath())
+                .toFile());
+        assertEquals(GasIcons.SHEET_WIDTH, sheet.getWidth());
+        assertEquals(GasIcons.SHEET_HEIGHT, sheet.getHeight());
+        for (Icon icon : List.of(GasIcons.OXIDIZER, GasIcons.TOXIC)) {
+            boolean drawn = false;
+            for (int x = 0; x < Icon.SIZE; x++) {
+                for (int y = 0; y < Icon.SIZE; y++) {
+                    drawn |= sheet.getRGB(icon.u() + x, icon.v() + y) >>> 24 != 0;
+                }
+            }
+            assertTrue(drawn, "nothing at " + icon.u() + ", " + icon.v());
         }
-        assertEquals(Optional.empty(), page.hintAt(0, 0), "a slot is not a chip");
-        assertEquals(Optional.empty(), page.hintAt(-1, page.chips().get(0).y()));
     }
 
     /** Everything is on the page, and no slot or chip overlaps another. */
-    private static void sound(ViewerLayout.Page page, String name) {
+    private static void sound(ViewerLayout.Page<GasStack> page, String name) {
         assertEquals(ViewerLayout.WIDTH, page.width(), name);
         List<int[]> boxes = new ArrayList<>();
-        for (ViewerLayout.Slot slot : page.slots()) {
+        for (ViewerLayout.Slot<GasStack> slot : page.slots()) {
             boxes.add(new int[] {slot.x(), slot.y(), ViewerLayout.SLOT, ViewerLayout.SLOT});
         }
         for (ViewerLayout.PlacedChip chip : page.chips()) {

@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonParser;
+import io.github.west3436.ss13.compat.viewer.Chip;
+import io.github.west3436.ss13.compat.viewer.Icon;
+import io.github.west3436.ss13.compat.viewer.Line;
 import io.github.west3436.zas.engine.fire.FireSettings;
 import io.github.west3436.zas.engine.gas.GasDefinition;
 import io.github.west3436.zas.engine.gas.GasRegistry;
@@ -69,13 +72,13 @@ class ViewerEntriesTest {
                                 Line.of("viewer.zas.j_per_mol_k", "21.06"),
                                 Line.of("viewer.zas.hint.heat_capacity")),
                         new Chip(
-                                Icon.OXIDIZER,
+                                GasIcons.OXIDIZER,
                                 Line.keyOr("gas_tag.zas.oxidizer", "#zas:oxidizer"),
                                 Line.plain("#zas:oxidizer"))),
                 ViewerEntries.properties(oxygen));
         // A gas in two tags shows both, each with its own icon.
         assertEquals(
-                List.of(Icon.MASS, Icon.CAPACITY, Icon.FLAME, Icon.TOXIC),
+                List.of(Icon.MASS, Icon.CAPACITY, Icon.FLAME, GasIcons.TOXIC),
                 ViewerEntries.properties(entry(entries, "zas:carbon_monoxide")).stream()
                         .map(Chip::icon)
                         .toList());
@@ -303,24 +306,13 @@ class ViewerEntriesTest {
         assertTrue(ViewerEntries.properties(mystery.gas()).isEmpty());
     }
 
+    /** SS13 Framework's tests cover the numbers its own {@code ViewerNumbers} writes. */
     @Test
-    void compat_060_numbers_are_short_and_keep_their_sign() {
-        assertEquals("2", ViewerNumbers.amount(2));
-        assertEquals("0.5", ViewerNumbers.amount(0.5));
-        assertEquals("1.5", ViewerNumbers.amount(1.5));
-        assertEquals("1.33", ViewerNumbers.amount(4.0 / 3));
-        assertEquals("12.5%", ViewerNumbers.percent(0.125));
-        assertEquals("0.1%", ViewerNumbers.percent(0.001));
-        assertEquals("4–75%", ViewerNumbers.percentRange(0.04, 0.75));
-        assertEquals("0", ViewerNumbers.number(-0.001, 2));
-        assertEquals("−23", ViewerNumbers.number(-23.15, 0));
-        assertEquals("283", ViewerNumbers.kilojoules(-283000));
-        assertEquals("28.014", ViewerNumbers.grams(0.028014));
-        assertEquals("1.2", ViewerNumbers.shareInOneSecond(0.012));
-        assertEquals("100", ViewerNumbers.shareInOneSecond(50));
-        assertEquals("0.0987", ViewerNumbers.significant(0.09869, 3));
-        assertEquals("25 °C", ViewerNumbers.temperature(298.15));
-        assertEquals("101 kPa", ViewerNumbers.pressure(101.325));
+    void compat_060_numbers_of_gases_are_short() {
+        assertEquals("283", GasNumbers.kilojoules(-283000));
+        assertEquals("28.014", GasNumbers.grams(0.028014));
+        assertEquals("1.2", GasNumbers.shareInOneSecond(0.012));
+        assertEquals("100", GasNumbers.shareInOneSecond(50));
     }
 
     /** CLIENT-007: every key the viewers can show is in the framework's language file. */

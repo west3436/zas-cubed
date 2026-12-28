@@ -1,10 +1,12 @@
 package io.github.west3436.zas.compat.jei;
 
+import io.github.west3436.ss13.compat.viewer.ViewerDraw;
+import io.github.west3436.ss13.compat.viewer.ViewerLayout;
 import io.github.west3436.zas.ZasMod;
-import io.github.west3436.zas.compat.viewer.Icon;
+import io.github.west3436.zas.compat.viewer.GasDraw;
+import io.github.west3436.zas.compat.viewer.GasIcons;
+import io.github.west3436.zas.compat.viewer.GasStack;
 import io.github.west3436.zas.compat.viewer.ViewerData;
-import io.github.west3436.zas.compat.viewer.ViewerDraw;
-import io.github.west3436.zas.compat.viewer.ViewerLayout;
 import java.util.List;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.builder.ITooltipBuilder;
@@ -34,9 +36,8 @@ final class ReactionCategory implements IRecipeCategory<ViewerData.Reaction> {
     private int height;
 
     ReactionCategory(IGuiHelper gui) {
-        this.icon = gui.drawableBuilder(
-                        ViewerDraw.ICONS, ViewerDraw.REACTIONS_ICON_U, ViewerDraw.REACTIONS_ICON_V, 16, 16)
-                .setTextureSize(Icon.SHEET_WIDTH, Icon.SHEET_HEIGHT)
+        this.icon = gui.drawableBuilder(GasIcons.SHEET, GasIcons.REACTIONS_U, GasIcons.REACTIONS_V, 16, 16)
+                .setTextureSize(GasIcons.SHEET_WIDTH, GasIcons.SHEET_HEIGHT)
                 .build();
         this.arrow = gui.getRecipeArrow();
     }
@@ -73,7 +74,7 @@ final class ReactionCategory implements IRecipeCategory<ViewerData.Reaction> {
             measured = ViewerData.reactions();
             measuredUnder = under;
             height = measured.stream()
-                    .mapToInt(reaction -> ViewerDraw.page(reaction.now()).height())
+                    .mapToInt(reaction -> GasDraw.page(reaction.now()).height())
                     .max()
                     .orElse(ViewerLayout.SLOT);
         }
@@ -82,13 +83,13 @@ final class ReactionCategory implements IRecipeCategory<ViewerData.Reaction> {
 
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, ViewerData.Reaction reaction, IFocusGroup focuses) {
-        Pages.slots(builder, ViewerDraw.page(reaction.now()));
+        Pages.slots(builder, GasDraw.page(reaction.now()));
     }
 
     @Override
     public void draw(
             ViewerData.Reaction reaction, IRecipeSlotsView slots, GuiGraphics graphics, double mouseX, double mouseY) {
-        ViewerLayout.Page page = ViewerDraw.page(reaction.now());
+        ViewerLayout.Page<GasStack> page = GasDraw.page(reaction.now());
         arrow.draw(
                 graphics,
                 page.arrowX() + (ViewerLayout.ARROW_WIDTH - arrow.getWidth()) / 2,
@@ -103,7 +104,7 @@ final class ReactionCategory implements IRecipeCategory<ViewerData.Reaction> {
             IRecipeSlotsView slots,
             double mouseX,
             double mouseY) {
-        Pages.hint(tooltip, ViewerDraw.page(reaction.now()), mouseX, mouseY);
+        Pages.hint(tooltip, GasDraw.page(reaction.now()), mouseX, mouseY);
     }
 
     @Override

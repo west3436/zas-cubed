@@ -2,6 +2,7 @@ package io.github.west3436.zas.atmos.compat.cc;
 
 import dan200.computercraft.api.lua.LuaException;
 import dan200.computercraft.api.lua.LuaFunction;
+import io.github.west3436.ss13.compat.cc.Lua;
 import io.github.west3436.zas.api.gas.GasTag;
 import io.github.west3436.zas.atmos.scrubber.GasSelection;
 import io.github.west3436.zas.atmos.scrubber.ScrubberBlockEntity;
@@ -63,7 +64,7 @@ public final class ScrubberPeripheral extends DevicePeripheral<ScrubberBlockEnti
         GasSelection selection = device().selection();
         Map<String, Boolean> table = new LinkedHashMap<>();
         for (ResourceLocation gas : ScrubberMenu.GASES) {
-            table.put(Lua.option(gas, false), selection.gases().contains(gas));
+            table.put(GasLua.option(gas, false), selection.gases().contains(gas));
         }
         for (GasTag tag : ScrubberMenu.TAGS) {
             table.put(tag.toString(), selection.tags().contains(tag));
@@ -77,7 +78,7 @@ public final class ScrubberPeripheral extends DevicePeripheral<ScrubberBlockEnti
         ScrubberBlockEntity scrubber = device();
         GasSelection selection = scrubber.selection();
         for (ResourceLocation gas : ScrubberMenu.GASES) {
-            if (Lua.option(gas, false).equals(option)) {
+            if (GasLua.option(gas, false).equals(option)) {
                 boolean now = selection.gases().contains(gas);
                 set(scrubber, scrubber.mode(), now == scrubbed ? selection : selection.toggled(gas));
                 return;

@@ -1,5 +1,11 @@
 package io.github.west3436.zas.atmos.compat.jade;
 
+import io.github.west3436.ss13.compat.jade.Lead;
+import io.github.west3436.ss13.compat.jade.Leads;
+import io.github.west3436.ss13.compat.jade.Output;
+import io.github.west3436.ss13.compat.jade.Reading;
+import io.github.west3436.ss13.compat.jade.Row;
+import io.github.west3436.ss13.compat.jade.Rows;
 import io.github.west3436.zas.api.gas.GasMixture;
 import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.api.gas.StandardAir;
@@ -68,7 +74,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>Reading changes nothing: no network is built and nothing is marked changed. Server thread.
  */
 final class DeviceReadings {
-    private static final Reading.Lead[] PORTS = {Reading.Lead.IN, Reading.Lead.OUT, Reading.Lead.SIDE};
+    private static final Lead[] PORTS = {Leads.IN, Leads.OUT, Leads.SIDE};
 
     private DeviceReadings() {}
 
@@ -105,7 +111,7 @@ final class DeviceReadings {
         }
         if (be instanceof PipeNodeEntity node) {
             GasParcel gas = node.share();
-            return body(Reading.Lead.BODY, "", gas.moles(), gas.temperature(), node.nodeVolume());
+            return body(Leads.BODY, "", gas.moles(), gas.temperature(), node.nodeVolume());
         }
         if (be instanceof InlineDeviceEntity device) {
             return ports(device);
@@ -115,7 +121,7 @@ final class DeviceReadings {
         }
         if (be instanceof PortableGasDevice portable) {
             GasStore store = portable.store();
-            return body(Reading.Lead.BODY, "", store.moles(), store.temperature(), store.volume());
+            return body(Leads.BODY, "", store.moles(), store.temperature(), store.volume());
         }
         if (be instanceof TankHolderBlockEntity holder) {
             int count = holder.count();
@@ -164,23 +170,23 @@ final class DeviceReadings {
 
     /** The room a miner fills, once it has read it, and its gas. */
     private static Reading miner(GasMinerBlockEntity miner) {
-        List<Reading.Row> rows = Double.isNaN(miner.roomPressure())
+        List<Row> rows = Double.isNaN(miner.roomPressure())
                 ? List.of()
-                : List.of(new Reading.Row(Reading.Lead.BODY, (float) miner.roomPressure(), Float.NaN));
-        return new Reading(rows, List.of(), Reading.Output.of(miner.gas().toString()));
+                : List.of(new Row(Leads.BODY, (float) miner.roomPressure(), Float.NaN));
+        return reading(rows, new GasMade(miner.gas().toString()));
     }
 
     /** A core's two streams as they come in, the hot one first, without one that has no gas; and its power. */
     private static Reading generator(TegBlockEntity teg) {
-        List<Reading.Row> rows = new ArrayList<>(2);
+        List<Row> rows = new ArrayList<>(2);
         for (int side = 0; side < 2; side++) {
             double kelvin = teg.temperature(side, true);
             if (kelvin > 0) {
-                Reading.Lead lead = side == 0 ? Reading.Lead.HOT : Reading.Lead.COLD;
-                rows.add(new Reading.Row(lead, (float) teg.pressure(side, true), (float) kelvin));
+                Lead lead = side == 0 ? GasLead.HOT : GasLead.COLD;
+                rows.add(new Row(lead, (float) teg.pressure(side, true), (float) kelvin));
             }
         }
-        return new Reading(rows, List.of(), Reading.Output.power(Double.NaN, teg.powerPerTick()));
+        return reading(rows, new Output(Float.NaN, (float) teg.powerPerTick()));
     }
 
     /**
@@ -190,18 +196,17 @@ final class DeviceReadings {
      * @return null if it has no chamber and is still
      */
     private static @Nullable Reading turbine(TurbineBlockEntity turbine, boolean exhaust) {
-        List<Reading.Row> rows = new ArrayList<>(2);
+        List<Row> rows = new ArrayList<>(2);
         if (turbine.chamberTemperature() > 0) {
-            rows.add(new Reading.Row(
-                    exhaust ? Reading.Lead.IN : Reading.Lead.BODY, (float) turbine.chamberPressure(), (float)
-                            turbine.chamberTemperature()));
+            rows.add(new Row(exhaust ? Leads.IN : Leads.BODY, (float) turbine.chamberPressure(), (float)
+                    turbine.chamberTemperature()));
             if (exhaust) {
-                rows.add(new Reading.Row(Reading.Lead.OUT, (float) turbine.exhaustPressure(), Float.NaN));
+                rows.add(new Row(Leads.OUT, (float) turbine.exhaustPressure(), Float.NaN));
             }
         } else if (turbine.rpm() <= 0) {
             return null;
         }
-        return new Reading(rows, List.of(), Reading.Output.power(turbine.rpm(), turbine.powerPerTick()));
+        return reading(rows, new Output((float) turbine.rpm(), (float) turbine.powerPerTick()));
     }
 
     /** What a gauge reads, as one body of gas; null if what it is on has gone. */
@@ -214,7 +219,7 @@ final class DeviceReadings {
         if (target.port() >= 0 && host instanceof InlineDeviceEntity device) {
             PipePort port = device.port(target.port());
             GasParcel gas = port.share();
-            return body(Reading.Lead.BODY, "", gas.moles(), gas.temperature(), port.nodeVolume());
+            return body(Leads.BODY, "", gas.moles(), gas.temperature(), port.nodeVolume());
         }
         return host instanceof PipeNodeEntity ? of(host) : null;
     }
@@ -224,8 +229,8 @@ final class DeviceReadings {
         if (!(device.getBlockState().getBlock() instanceof PortedBlock block)) {
             return null;
         }
-        int count = Math.min(block.portFaces(device.getBlockState()).size(), Reading.MOST_ROWS);
-        List<Reading.Row> rows = new ArrayList<>(count);
+        int count = Math.min(block.portFaces(device.getBlockState()).size(), PORTS.length);
+        List<Row> rows = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             PipePort port = device.port(i);
             GasParcel gas = port.share();
@@ -233,17 +238,17 @@ final class DeviceReadings {
                 // Both of its ports are outlets, so each shows the gas it gives.
                 String given = (i == ElectrolyzerBlockEntity.OXYGEN ? StandardAir.OXYGEN : ElectrolyzerBlockEntity.H2)
                         .toString();
-                rows.add(row(Reading.Lead.GAS, given, gas.moles(), gas.temperature(), port.nodeVolume()));
+                rows.add(row(GasLead.GAS, given, gas.moles(), gas.temperature(), port.nodeVolume()));
             } else {
                 rows.add(row(PORTS[i], "", gas.moles(), gas.temperature(), port.nodeVolume()));
             }
         }
-        return new Reading(rows, List.of());
+        return reading(rows);
     }
 
     /** A row for each tank, and the gases if there is one tank. */
     private static @Nullable Reading tanks(List<ItemStack> tanks) {
-        List<Reading.Row> rows = new ArrayList<>(tanks.size());
+        List<Row> rows = new ArrayList<>(tanks.size());
         GasParcel last = GasParcel.EMPTY;
         for (ItemStack tank : tanks) {
             if (!(tank.getItem() instanceof GasTankItem kind)) {
@@ -251,18 +256,34 @@ final class DeviceReadings {
             }
             last = GasTankItem.gas(tank);
             String item = BuiltInRegistries.ITEM.getKey(kind).toString();
-            rows.add(row(Reading.Lead.ITEM, item, last.moles(), last.temperature(), kind.volume()));
+            rows.add(row(Leads.ITEM, item, last.moles(), last.temperature(), kind.volume()));
         }
         if (rows.isEmpty()) {
             return null;
         }
-        return new Reading(rows, rows.size() == 1 ? Shares.of(last.moles()) : List.of());
+        return rows.size() == 1 ? holding(rows.get(0), last.moles()) : reading(rows);
     }
 
     /** One body of gas: its row, and its gases. */
     private static Reading body(
-            Reading.Lead lead, String id, Map<ResourceLocation, Double> moles, double temperature, double volume) {
-        return new Reading(List.of(row(lead, id, moles, temperature, volume)), Shares.of(moles));
+            Lead lead, String id, Map<ResourceLocation, Double> moles, double temperature, double volume) {
+        return holding(row(lead, id, moles, temperature, volume), moles);
+    }
+
+    /** A body's row, then its gases, unless it is a vacuum. */
+    private static Reading holding(Row row, Map<ResourceLocation, Double> moles) {
+        List<Gases.Share> shares = Shares.of(moles);
+        return shares.isEmpty() ? Reading.of(row) : Reading.of(Rows.of(row), new Gases(shares));
+    }
+
+    /** The rows, if there are any, then the other parts. */
+    private static Reading reading(List<Row> rows, Reading.Part... others) {
+        List<Reading.Part> parts = new ArrayList<>(1 + others.length);
+        if (!rows.isEmpty()) {
+            parts.add(new Rows(rows));
+        }
+        parts.addAll(List.of(others));
+        return new Reading(parts);
     }
 
     /** What a device last read of its room; null if it read neither value. */
@@ -270,20 +291,20 @@ final class DeviceReadings {
         if (Double.isNaN(kpa) && Double.isNaN(kelvin)) {
             return null;
         }
-        return Reading.of(new Reading.Row(Reading.Lead.BODY, (float) kpa, (float) kelvin));
+        return Reading.of(new Row(Leads.BODY, (float) kpa, (float) kelvin));
     }
 
     /** A body of gas in its volume, at nRT/V. A vacuum has a pressure, 0, and no temperature. */
-    private static Reading.Row row(
-            Reading.Lead lead, String id, Map<ResourceLocation, Double> moles, double temperature, double volume) {
+    private static Row row(
+            Lead lead, String id, Map<ResourceLocation, Double> moles, double temperature, double volume) {
         double total = 0;
         for (double amount : moles.values()) {
             total += amount;
         }
         if (!(total > 0)) {
-            return new Reading.Row(lead, id, 0, Float.NaN);
+            return new Row(lead, id, 0, Float.NaN);
         }
         float kpa = (float) (total * GasMixture.GAS_CONSTANT * temperature / volume);
-        return new Reading.Row(lead, id, kpa, (float) temperature);
+        return new Row(lead, id, kpa, (float) temperature);
     }
 }

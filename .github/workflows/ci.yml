@@ -51,9 +51,9 @@ jobs:
       #    copy. The same server has a second consumer of SS13 Framework,
       #    which nests a newer framework than the release jar does: one copy of
       #    the framework must load, the newest.
-      # 4. CLIENT-025 (NFR-022): the built Ponder addon, which nests Ponder and
-      #    Flywheel, on a dedicated server with the release jar, which holds
-      #    the Ponder scenes.
+      # 4. CLIENT-025 (NFR-022): SS13 Ponder, SS13 Framework's addon, which
+      #    nests Ponder and Flywheel, on a dedicated server with the release
+      #    jar, which holds the Ponder scenes.
       # 5. CONT-052 and CONT-155: the release jar, which holds zas and
       #    zas_atmos, on a dedicated server with the content on, then on
       #    another with it off. Neither has Ponder, so neither may load any of
@@ -62,7 +62,7 @@ jobs:
         2 runGameTestServer -x :example-addon:runGameTestServer -Pgametests.ownOnly=true
         1 :example-addon:runGameTestServer
         1 :example-addon:runOneCopyGameTestServer
-        1 :zas-ponder:runServerCheckGameTestServer
+        1 :compat-ponder:runAdapterGameTestServer -Pponder.from=addon
         2 :dist:runReleaseCheckGameTestServer :dist:runContentOffGameTestServer
       # The first run takes 5 to 7 minutes, and over 10 on a slow machine; the
       # four others up to 5 each.

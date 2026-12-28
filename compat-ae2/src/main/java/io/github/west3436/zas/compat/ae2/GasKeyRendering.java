@@ -4,10 +4,10 @@ import appeng.api.client.AEKeyRenderHandler;
 import appeng.api.client.AEKeyRendering;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import io.github.west3436.zas.compat.viewer.GasDraw;
 import io.github.west3436.zas.compat.viewer.GasEntry;
 import io.github.west3436.zas.compat.viewer.GasStack;
 import io.github.west3436.zas.compat.viewer.ViewerData;
-import io.github.west3436.zas.compat.viewer.ViewerDraw;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -53,7 +53,7 @@ final class GasKeyRendering implements AEKeyRenderHandler<GasKey> {
     @Override
     public void drawInGui(Minecraft minecraft, GuiGraphics graphics, int x, int y, GasKey key) {
         // One of it, so the viewers' drawing adds no amount: AE2 writes its own.
-        ViewerDraw.gas(graphics, stack(key), x, y);
+        GasDraw.gas(graphics, stack(key), x, y);
     }
 
     @Override
@@ -67,7 +67,7 @@ final class GasKeyRendering implements AEKeyRenderHandler<GasKey> {
         poseStack.translate(0, 0, 0.01f);
         float half = (scale - 0.05f) / 2;
         Matrix4f pose = poseStack.last().pose();
-        VertexConsumer buffer = buffers.getBuffer(RenderType.text(ViewerDraw.GAS));
+        VertexConsumer buffer = buffers.getBuffer(RenderType.text(GasDraw.GAS));
         buffer.addVertex(pose, -half, -half, 0)
                 .setColor(r, g, b, 255)
                 .setUv(0, 1)
@@ -91,6 +91,6 @@ final class GasKeyRendering implements AEKeyRenderHandler<GasKey> {
 
     @Override
     public List<Component> getTooltip(GasKey key) {
-        return ViewerDraw.tooltip(stack(key), Minecraft.getInstance().options.advancedItemTooltips);
+        return GasDraw.tooltip(stack(key), Minecraft.getInstance().options.advancedItemTooltips);
     }
 }
