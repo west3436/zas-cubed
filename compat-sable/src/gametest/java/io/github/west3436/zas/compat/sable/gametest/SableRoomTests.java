@@ -8,6 +8,8 @@ import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.ryanhcode.sable.sublevel.storage.HoldingSubLevel;
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason;
 import dev.ryanhcode.sable.sublevel.storage.serialization.SubLevelSerializer;
+import io.github.west3436.ss13.api.area.AreaStore;
+import io.github.west3436.ss13.api.area.Areas;
 import io.github.west3436.zas.api.atmosphere.ZoneInfo;
 import io.github.west3436.zas.api.relocation.RelocationOutcome;
 import io.github.west3436.zas.api.relocation.RelocationTicket;
@@ -22,6 +24,7 @@ import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -30,6 +33,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -142,6 +146,90 @@ public final class SableRoomTests {
         d.same(other, after, "the other room");
         h.assertTrue(d.zoneAt(Deck.onBoard(sub, 8, 2, 2)).isEmpty(), "the other room is on board");
         h.succeed();
+    }
+
+    /**
+     * SS13 Framework's stored areas go with a ship only if they are its own. A ship whose box reaches
+     * round part of the dock is assembled from its blocks alone: the area of its cabin's air goes with
+     * it, and so does that of its open deck, air and all; the areas of the dock's floor and of the air
+     * of a dock room beside it stay. So do they when the ship is taken apart where it stood.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void compat_100_only_the_ships_own_areas_go_with_it(GameTestHelper h) {
+        Deck d = new Deck(h, h.getLevel(), 32);
+        for (BlockPos p : BlockPos.betweenClosed(d.abs(5, 0, 0), d.abs(13, 5, 6))) {
+            d.level.setBlockAndUpdate(p, Deck.AIR);
+        }
+        // The ship: the box with its cabin, a deck along its side, and a mast at the deck's end.
+        d.box();
+        List<BlockPos> ship = new ArrayList<>();
+        BlockPos.betweenClosed(d.abs(0, 0, 0), d.abs(4, 4, 4)).forEach(p -> {
+            if (!d.level.getBlockState(p).isAir()) {
+                ship.add(p.immutable());
+            }
+        });
+        BlockPos.betweenClosed(d.abs(0, 0, 5), d.abs(12, 0, 5)).forEach(p -> ship.add(p.immutable()));
+        BlockPos.betweenClosed(d.abs(12, 1, 5), d.abs(12, 4, 5)).forEach(p -> ship.add(p.immutable()));
+        // The dock's, inside the box round the ship: a floor, and a closed room on it.
+        List<BlockPos> dock = new ArrayList<>();
+        BlockPos.betweenClosed(d.abs(6, 0, 0), d.abs(12, 0, 4)).forEach(p -> dock.add(p.immutable()));
+        BlockPos.betweenClosed(d.abs(6, 1, 0), d.abs(8, 3, 2)).forEach(p -> {
+            if (!p.equals(d.abs(7, 1, 1)) && !p.equals(d.abs(7, 2, 1))) {
+                dock.add(p.immutable());
+            }
+        });
+        ship.forEach(p -> d.level.setBlockAndUpdate(p, Deck.STONE));
+        dock.forEach(p -> d.level.setBlockAndUpdate(p, Deck.STONE));
+
+        AreaStore store = Areas.store(d.level);
+        BoundingBox cabinBox = BoundingBox.fromCorners(d.abs(1, 1, 1), d.abs(3, 3, 3));
+        BoundingBox deckBox = BoundingBox.fromCorners(d.abs(5, 0, 5), d.abs(11, 2, 5));
+        BoundingBox floorBox = BoundingBox.fromCorners(d.abs(9, 0, 0), d.abs(12, 2, 4));
+        BoundingBox roomBox = BoundingBox.fromCorners(d.abs(7, 1, 1), d.abs(7, 2, 1));
+        ResourceLocation cabin = area(store, "ship_cabin", cabinBox);
+        ResourceLocation deck = area(store, "ship_deck", deckBox);
+        ResourceLocation floor = area(store, "dock_floor", floorBox);
+        ResourceLocation room = area(store, "dock_room", roomBox);
+
+        ServerSubLevel sub = SubLevelAssemblyHelper.assembleBlocks(
+                d.level, d.abs(0, 0, 0), ship, new BoundingBox3i(d.abs(0, 0, 0), d.abs(12, 4, 5)));
+        h.assertValueEqual(
+                store.bounds(cabin),
+                Optional.of(BoundingBox.fromCorners(Deck.onBoard(sub, 1, 1, 1), Deck.onBoard(sub, 3, 3, 3))),
+                "the cabin's area on board");
+        h.assertValueEqual(
+                store.bounds(deck),
+                Optional.of(BoundingBox.fromCorners(Deck.onBoard(sub, 5, 0, 5), Deck.onBoard(sub, 11, 2, 5))),
+                "the deck's area on board");
+        h.assertValueEqual(store.bounds(floor), Optional.of(floorBox), "the dock floor's area");
+        h.assertValueEqual(store.bounds(room), Optional.of(roomBox), "the dock room's area");
+
+        // Taken apart where it stood.
+        d.ticks(3);
+        SubLevelAssemblyHelper.AssemblyTransform back = new SubLevelAssemblyHelper.AssemblyTransform(
+                Deck.onBoard(sub, 0, 0, 0), d.abs(0, 0, 0), 0, Rotation.NONE, d.level);
+        SubLevelAssemblyHelper.moveBlocks(
+                d.level,
+                back,
+                ship.stream()
+                        .map(p -> p.subtract(d.origin))
+                        .map(p -> Deck.onBoard(sub, p.getX(), p.getY(), p.getZ()))
+                        .toList());
+        d.container().processSubLevelRemovals();
+        h.assertValueEqual(store.bounds(cabin), Optional.of(cabinBox), "the cabin's area back at the dock");
+        h.assertValueEqual(store.bounds(deck), Optional.of(deckBox), "the deck's area back at the dock");
+        h.assertValueEqual(store.bounds(floor), Optional.of(floorBox), "the dock floor's area, after");
+        h.assertValueEqual(store.bounds(room), Optional.of(roomBox), "the dock room's area, after");
+        List.of(cabin, deck, floor, room).forEach(store::remove);
+        h.succeed();
+    }
+
+    /** Draws a stored area. */
+    private static ResourceLocation area(AreaStore store, String path, BoundingBox box) {
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(SableGateTests.NAMESPACE, path);
+        store.define(id, path);
+        store.assign(id, box);
+        return id;
     }
 
     /**
