@@ -188,10 +188,11 @@ public final class Relocator {
         }
         ApiEvents.post(new BlocksMovedEvent(ticket.level(), ticket.box(), m::takes, destination, ticket.mover()));
         // SS13 Framework's stored areas go with the blocks, so a mover that hands over here doesn't
-        // move them itself. It takes only a box, so an area wholly inside goes even if its blocks stay.
+        // move them itself. A hull's blocks don't name the air inside, so what they close in counts too.
         Areas.moved(
                 ticket.level(),
                 ticket.box(),
+                m.blocks == null ? pos -> true : new ClosedIn(ticket.box(), m.blocks)::contains,
                 destination.level(),
                 destination.pivot(),
                 destination.target(),
