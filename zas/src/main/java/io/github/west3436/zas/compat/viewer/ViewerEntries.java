@@ -1,5 +1,9 @@
 package io.github.west3436.zas.compat.viewer;
 
+import io.github.west3436.ss13.compat.viewer.Chip;
+import io.github.west3436.ss13.compat.viewer.Icon;
+import io.github.west3436.ss13.compat.viewer.Line;
+import io.github.west3436.ss13.compat.viewer.ViewerNumbers;
 import io.github.west3436.zas.engine.fire.FireSettings;
 import io.github.west3436.zas.engine.gas.GasDefinition;
 import io.github.west3436.zas.engine.gas.GasRegistry;
@@ -87,7 +91,7 @@ public final class ViewerEntries {
     }
 
     private static final Map<String, Icon> TAG_ICONS =
-            Map.of("zas:oxidizer", Icon.OXIDIZER, "zas:flammable", Icon.FLAME, "zas:toxic", Icon.TOXIC);
+            Map.of("zas:oxidizer", GasIcons.OXIDIZER, "zas:flammable", Icon.FLAME, "zas:toxic", GasIcons.TOXIC);
 
     private ViewerEntries() {}
 
@@ -165,7 +169,7 @@ public final class ViewerEntries {
         if (gas.known()) {
             out.add(new Chip(
                     Icon.MASS,
-                    Line.of("viewer.zas.g_per_mol", ViewerNumbers.grams(gas.molarMass())),
+                    Line.of("viewer.zas.g_per_mol", GasNumbers.grams(gas.molarMass())),
                     Line.of("viewer.zas.hint.molar_mass")));
             out.add(new Chip(
                     Icon.CAPACITY,
@@ -273,14 +277,14 @@ public final class ViewerEntries {
         if (enthalpy != 0) {
             out.add(new Chip(
                     enthalpy < 0 ? Icon.HEAT_OUT : Icon.HEAT_IN,
-                    Line.of("viewer.zas.kj_per_mol", ViewerNumbers.kilojoules(enthalpy)),
+                    Line.of("viewer.zas.kj_per_mol", GasNumbers.kilojoules(enthalpy)),
                     hint(enthalpy < 0 ? "heat_released" : "heat_absorbed")));
         }
         return out;
     }
 
     private static void rate(ReactionRate rate, List<Chip> out) {
-        String share = ViewerNumbers.shareInOneSecond(rate.perSecond());
+        String share = GasNumbers.shareInOneSecond(rate.perSecond());
         boolean changes = rate.activationEnergy() != 0;
         out.add(new Chip(
                 Icon.CLOCK,
@@ -294,7 +298,7 @@ public final class ViewerEntries {
         if (changes) {
             out.add(new Chip(
                     Icon.BARRIER,
-                    Line.of("viewer.zas.kj_per_mol", ViewerNumbers.kilojoules(rate.activationEnergy())),
+                    Line.of("viewer.zas.kj_per_mol", GasNumbers.kilojoules(rate.activationEnergy())),
                     hint("activation_energy")));
         }
     }

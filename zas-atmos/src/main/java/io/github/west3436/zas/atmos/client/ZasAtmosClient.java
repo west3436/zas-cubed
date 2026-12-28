@@ -97,8 +97,8 @@ public final class ZasAtmosClient {
         modBus.addListener(ZasAtmosClient::gaugeRenderer);
         modBus.addListener(ConnectedTextures::addPack);
         modBus.addListener(FirelockDoorModel::wrap);
-        // The Ponder scenes, on a client that has Ponder: Create brings it, and so does the ZAS³ Ponder
-        // addon. Ponder gathers its plugins' scenes once every mod has set up, so this is in time.
+        // The Ponder scenes, on a client that has Ponder: Create brings it, and so does SS13
+        // Ponder. Ponder gathers its plugins' scenes once every mod has set up, so this is in time.
         modBus.addListener((FMLClientSetupEvent e) -> PonderGate.start());
         GasTankItem.settingsScreen = hand -> Minecraft.getInstance()
                 .setScreen(new TankScreen(hand, Component.translatable("gui.zas_atmos.gas_tank.title")));

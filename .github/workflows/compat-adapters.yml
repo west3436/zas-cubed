@@ -14,7 +14,6 @@ on:
       - "compat-*/**"
       - "zas/src/main/java/io/github/west3436/zas/compat/**"
       - "zas-atmos/src/main/java/io/github/west3436/zas/atmos/compat/**"
-      - "zas-ponder/**"
       - "zas-api/**"
       - "build.gradle"
       - "settings.gradle"
@@ -229,13 +228,18 @@ jobs:
             task: ":compat-ponder:runAdapterGameTestServer -Pcreate.version=unsupported"
           - adapter: ponder (create, content off)
             task: ":compat-ponder:runAdapterGameTestServer -Pcontent=off"
-          # Create and the Ponder addon together: the addon holds no scenes, so
-          # they are there once.
-          - adapter: ponder (create and the addon)
+          # SS13 Ponder, the addon for players without Create, on its own, with
+          # Create, and with ZAS³ Ponder, whose place it takes: the addons hold
+          # no scenes, so the ones in zas_atmos are on.
+          - adapter: ponder (SS13 Ponder)
+            task: ":compat-ponder:runAdapterGameTestServer -Pponder.from=addon"
+          - adapter: ponder (create and SS13 Ponder)
             task: ":compat-ponder:runAdapterGameTestServer -Pponder.from=create+addon"
-          # The Ponder addon as release 1.0.0 shipped it, which registers its own
-          # copy of the scenes: the ones in the release jar stand down.
-          - adapter: ponder (the addon released as 1.0.0)
+          - adapter: ponder (SS13 Ponder and ZAS³ Ponder 1.3.0)
+            task: ":compat-ponder:runAdapterGameTestServer -Pponder.from=addon+old"
+          # ZAS³ Ponder as release 1.0.0 shipped it, which registers its own
+          # copy of the scenes, so the ones in zas_atmos stand down.
+          - adapter: ponder (ZAS³ Ponder 1.0.0)
             task: ":compat-ponder:runAdapterGameTestServer -Pponder.from=released"
           - adapter: cc (content off)
             task: ":compat-cc:runAdapterGameTestServer -Pcontent=off"

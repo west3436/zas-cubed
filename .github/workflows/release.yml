@@ -6,9 +6,9 @@ name: Release
 # same jars without releasing anything, so the workflow is tried before a tag
 # needs it. On SS13 Framework's shared workflow, at the framework's tag.
 #
-# Assets: the ZAS³ jar (zas and zas_atmos, D-88, with the Ponder scenes), the
-# optional ZAS³ Ponder addon, which brings Ponder to players without Create,
-# and the API jar with its sources and javadoc jars for mod developers.
+# Assets: the ZAS³ jar (zas and zas_atmos, D-88, with the Ponder scenes), and the
+# API jar with its sources and javadoc jars for mod developers. The addon that
+# brings Ponder to players without Create is SS13 Framework's.
 
 on:
   push:
@@ -26,10 +26,9 @@ jobs:
     uses: west3436/ss13-framework/.github/workflows/shared-release.yml@v0.3.4
     with:
       title: ZAS³
-      build: ":dist:jar :zas-ponder:jar :zas-api:jar :zas-api:sourcesJar :zas-api:plainJavadocJar"
+      build: ":dist:jar :zas-api:jar :zas-api:sourcesJar :zas-api:plainJavadocJar"
       assets: |
         dist/build/libs/zas-{mod_version}.jar
-        zas-ponder/build/libs/zas_ponder-{mod_version}.jar
         zas-api/build/libs/zas-api-{api_version}.jar
         zas-api/build/libs/zas-api-{api_version}-sources.jar
         zas-api/build/libs/zas-api-{api_version}-javadoc.jar
@@ -37,7 +36,8 @@ jobs:
         For Minecraft 1.21.1 on NeoForge.
 
         - **`zas-{mod_version}.jar`**: ZAS³ and ZAS³ Atmospherics. Install it on the server and on every client.
-        - **`zas_ponder-{mod_version}.jar`**: ZAS³ Ponder, optional and client only: Ponder and Flywheel, for the animated guides to the devices. Not needed with Create, which brings both.
         - **`zas-api-*.jar`**: the API, with its sources and javadoc, for mod developers.
+
+        The animated guides to the devices show with Create installed. Without Create, add [SS13 Ponder](https://github.com/west3436/ss13-framework/releases), optional and client only. It takes the place of ZAS³ Ponder, which still works.
 
         What's new: the [changelog]({wiki}/Changelog). How to play: [getting started]({wiki}/Getting-Started) and the rest of the [wiki]({wiki}).

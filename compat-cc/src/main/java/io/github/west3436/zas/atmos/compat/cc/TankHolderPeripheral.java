@@ -30,7 +30,7 @@ public final class TankHolderPeripheral extends DevicePeripheral<TankHolderBlock
         return TankHolderBlockEntity.PLACES;
     }
 
-    /** Each tank it holds, first place first, as {@link Lua#tank} reads one. */
+    /** Each tank it holds, first place first, as {@link GasLua#tank} reads one. */
     @LuaFunction(mainThread = true)
     public List<Map<String, Object>> getTanks() throws LuaException {
         TankHolderBlockEntity.Rack rack = device().tanks();
@@ -38,7 +38,7 @@ public final class TankHolderPeripheral extends DevicePeripheral<TankHolderBlock
         for (int i = 0; i < rack.getSlots(); i++) {
             ItemStack tank = rack.getStackInSlot(i);
             if (!tank.isEmpty()) {
-                tanks.add(Lua.tank(tank));
+                tanks.add(GasLua.tank(tank));
             }
         }
         return tanks;

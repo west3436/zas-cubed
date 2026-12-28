@@ -1,6 +1,7 @@
 package io.github.west3436.zas.atmos.compat.cc;
 
 import dan200.computercraft.api.lua.LuaException;
+import io.github.west3436.ss13.compat.cc.Lua;
 import io.github.west3436.zas.api.gas.GasTags;
 import io.github.west3436.zas.atmos.airlock.AirSensorBlock;
 import io.github.west3436.zas.atmos.airlock.AirlockControllerBlockEntity;

@@ -11,7 +11,7 @@
  * its ranges, a controller's orders winning over a hand's, a cycle refused without power. The
  * adapter holds no range of its own. Where a setter clamps, the peripheral asks the device's own
  * clamp whether the value would be changed and refuses it if so, since a computer names any value
- * and a window's buttons only step ({@link io.github.west3436.zas.atmos.compat.cc.Lua#inRange}).
+ * and a window's buttons only step ({@link io.github.west3436.ss13.compat.cc.Lua#inRange}).
  *
  * <p><b>Units</b> are the ones the devices hold: kPa, K, mol, L/s, FE, mB of water, and seconds.
  * States and modes are lower-case words, a gas is its id and a gas tag its id after a {@code #}, and

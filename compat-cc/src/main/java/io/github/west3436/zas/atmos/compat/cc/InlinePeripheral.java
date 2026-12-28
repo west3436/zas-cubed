@@ -2,6 +2,7 @@ package io.github.west3436.zas.atmos.compat.cc;
 
 import dan200.computercraft.api.lua.LuaException;
 import dan200.computercraft.api.lua.LuaFunction;
+import io.github.west3436.ss13.compat.cc.Lua;
 import io.github.west3436.zas.atmos.inline.InlineDeviceEntity;
 
 /** What every device in a pipe line's window has: its switch, what it is doing and its power. */

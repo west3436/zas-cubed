@@ -11,10 +11,10 @@ import net.minecraft.resources.ResourceLocation;
  */
 public final class ZasPonderScenes {
     /**
-     * The namespace of the scenes' ids, tag, text keys and floors: the mod they are part of. Ponder
-     * heads a mod's tags in its index with the name of the mod that has this id, so the heading reads
-     * "ZAS³ Atmospherics" whether Ponder came with Create or with the addon. The addon as release
-     * 1.0.0 shipped it registers its own copy under {@code zas_ponder}.
+     * The namespace of the scenes' ids, tag and text keys: the mod they are part of. Ponder heads a
+     * mod's tags in its index with the name of the mod that has this id, so the heading reads "ZAS³
+     * Atmospherics" whether Ponder came with Create or with SS13 Ponder. ZAS³ Ponder as release 1.0.0
+     * shipped it registers its own copy under {@code zas_ponder}.
      */
     public static final String NAMESPACE = "zas_atmos";
 

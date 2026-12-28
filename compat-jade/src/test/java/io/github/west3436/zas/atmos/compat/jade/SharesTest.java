@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 class SharesTest {
     @Test
     void compat_031_standard_air_lists_both_gases_by_share() {
-        List<Reading.Share> shares = Shares.of(Map.of("zas:nitrogen", 79.0, "zas:oxygen", 21.0));
+        List<Gases.Share> shares = Shares.of(Map.of("zas:nitrogen", 79.0, "zas:oxygen", 21.0));
         assertEquals(List.of("zas:nitrogen", "zas:oxygen"), gases(shares));
         assertEquals(0.79F, shares.get(0).fraction(), 1e-6F);
         assertEquals(0.21F, shares.get(1).fraction(), 1e-6F);
@@ -34,7 +34,7 @@ class SharesTest {
         moles.put("zas:hydrogen", 5.0);
         moles.put("zas:methane", 10.0);
         moles.put("zas:carbon_dioxide", 15.0);
-        List<Reading.Share> shares = Shares.of(moles);
+        List<Gases.Share> shares = Shares.of(moles);
         // Hydrogen, the smallest, is the one left out. The rest are in the windows' order.
         assertEquals(List.of("zas:carbon_dioxide", "zas:methane", "zas:nitrogen", "zas:oxygen"), gases(shares));
         // A share is of the whole body, so the four don't add up to 1: the bar shows the rest in grey.
@@ -43,7 +43,7 @@ class SharesTest {
 
     @Test
     void compat_031_gases_keep_the_windows_order_by_path_then_namespace() {
-        List<Reading.Share> shares =
+        List<Gases.Share> shares =
                 Shares.of(Map.of("zas:oxygen", 1.0, "other:argon", 1.0, "zas:argon", 1.0, "other:zinc", 1.0));
         assertEquals(List.of("other:argon", "zas:argon", "zas:oxygen", "other:zinc"), gases(shares));
     }
@@ -54,7 +54,21 @@ class SharesTest {
         assertEquals(List.of(), Shares.of(Map.of("zas:oxygen", 0.0)));
     }
 
-    private static List<String> gases(List<Reading.Share> shares) {
-        return shares.stream().map(Reading.Share::gas).toList();
+    @Test
+    void compat_031_a_share_is_a_whole_number_of_percent_and_never_zero() {
+        assertEquals("79", percent(0.79F));
+        assertEquals("21", percent(0.21F));
+        assertEquals("100", percent(1F));
+        assertEquals("100", percent(0.996F));
+        assertEquals("1", percent(0.005F));
+        assertEquals("2", percent(0.015F));
+    }
+
+    private static String percent(float fraction) {
+        return new Gases.Share("zas:oxygen", fraction).percent();
+    }
+
+    private static List<String> gases(List<Gases.Share> shares) {
+        return shares.stream().map(Gases.Share::gas).toList();
     }
 }

@@ -2,6 +2,7 @@ package io.github.west3436.zas.atmos.compat.cc;
 
 import dan200.computercraft.api.lua.LuaException;
 import dan200.computercraft.api.lua.LuaFunction;
+import io.github.west3436.ss13.compat.cc.Lua;
 import io.github.west3436.zas.atmos.canister.CanisterBlockEntity;
 import io.github.west3436.zas.atmos.canister.CanisterRelease;
 import java.util.Map;
@@ -27,7 +28,7 @@ public final class CanisterPeripheral extends DevicePeripheral<CanisterBlockEnti
     /** The moles of each gas it holds, by gas id. */
     @LuaFunction(mainThread = true)
     public Map<String, Double> getContents() throws LuaException {
-        return Lua.gases(device().share().moles());
+        return GasLua.gases(device().share().moles());
     }
 
     /** Whether it stands on a connector port. */

@@ -19,9 +19,9 @@ final class ShareBar extends Element {
     /** The least it is wide; Jade stretches it to the tooltip's width. */
     private static final int LEAST_WIDTH = 48;
 
-    private final List<Reading.Share> shares;
+    private final List<Gases.Share> shares;
 
-    ShareBar(List<Reading.Share> shares) {
+    ShareBar(List<Gases.Share> shares) {
         this.shares = shares;
     }
 
@@ -35,7 +35,7 @@ final class ShareBar extends Element {
         IDisplayHelper display = IDisplayHelper.get();
         float width = maxX - x;
         float at = x;
-        for (Reading.Share share : shares) {
+        for (Gases.Share share : shares) {
             float part = Math.min(width * share.fraction(), maxX - at);
             if (part <= 0) {
                 continue;

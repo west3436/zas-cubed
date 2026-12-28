@@ -31,14 +31,14 @@ public final class TransferValvePeripheral extends DevicePeripheral<TransferValv
         return TransferValveItem.timer(device().item());
     }
 
-    /** Its tanks, the first place first, as {@link Lua#tank} reads one; an empty place is left out. */
+    /** Its tanks, the first place first, as {@link GasLua#tank} reads one; an empty place is left out. */
     @LuaFunction(mainThread = true)
     public List<Map<String, Object>> getTanks() throws LuaException {
         TransferValve valve = TransferValveItem.valve(device().item());
         List<Map<String, Object>> tanks = new ArrayList<>();
         for (ItemStack tank : List.of(valve.first(), valve.second())) {
             if (!tank.isEmpty()) {
-                tanks.add(Lua.tank(tank));
+                tanks.add(GasLua.tank(tank));
             }
         }
         return tanks;

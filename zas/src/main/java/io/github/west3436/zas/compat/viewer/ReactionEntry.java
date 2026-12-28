@@ -1,5 +1,6 @@
 package io.github.west3436.zas.compat.viewer;
 
+import io.github.west3436.ss13.compat.viewer.Chip;
 import java.util.List;
 import java.util.Objects;
 

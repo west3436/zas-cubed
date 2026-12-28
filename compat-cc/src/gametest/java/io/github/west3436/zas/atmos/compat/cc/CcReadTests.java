@@ -3,6 +3,7 @@ package io.github.west3436.zas.atmos.compat.cc;
 import dan200.computercraft.api.lua.LuaException;
 import dan200.computercraft.api.peripheral.IPeripheral;
 import dan200.computercraft.api.peripheral.PeripheralCapability;
+import io.github.west3436.ss13.compat.cc.Lua;
 import io.github.west3436.ss13.power.Batteries;
 import io.github.west3436.ss13.registry.FrameworkItems;
 import io.github.west3436.zas.api.gas.GasParcel;

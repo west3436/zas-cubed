@@ -15,16 +15,18 @@ import org.slf4j.Logger;
  * Whether the Ponder scenes are on, and the one place that starts them (CLIENT-023, NFR-022).
  *
  * <p>The scenes are part of {@code zas_atmos} and ship in the release jar, in a package of their own
- * whose classes name Ponder's. Ponder comes with Create, or with the ZAS³ Ponder addon, which nests
- * it for players without Create. So the scenes may only be loaded on a client that has Ponder, in a
+ * whose classes name Ponder's. Ponder comes with Create, or with SS13 Framework's addon, SS13 Ponder,
+ * which nests it for players without Create. So the scenes may only be loaded on a client that has Ponder, in a
  * version they were written for. A client asks here once, as it sets up:
  *
  * <ul>
  *   <li>Ponder not installed: nothing is loaded, and nothing is logged above debug;
  *   <li>Ponder installed in a version outside {@link #SUPPORTED}: the scenes stay off, and one
  *       warning names the version and the range;
- *   <li>the addon installed in a release that holds its own copy of the scenes, as every release up
- *       to 1.0.0 does: that copy registers itself, so these stay off and each scene is there once;
+ *   <li>ZAS³ Ponder, the addon that SS13 Ponder takes the place of, installed in a release that holds
+ *       its own copy of the scenes, as every release up to 1.0.0 does: that copy registers itself, so
+ *       these stay off and each scene is there once. Its later releases hold no code, so beside or in
+ *       place of SS13 Ponder they change nothing;
  *   <li>otherwise the scenes' entry class is loaded by name and registers them with Ponder.
  * </ul>
  *
@@ -42,7 +44,7 @@ public final class PonderGate {
     /** Ponder's mod id. */
     public static final String PONDER = "ponder";
 
-    /** The ZAS³ Ponder addon's mod id. */
+    /** ZAS³ Ponder's mod id: the addon up to release 1.3.0, which players may still have. */
     public static final String ADDON = "zas_ponder";
 
     /**
@@ -59,7 +61,7 @@ public final class PonderGate {
     public static final String ENTRY = "io.github.west3436.zas.atmos.compat.ponder.ZasPonderScenes";
 
     /**
-     * A class that a release of the addon holds if it has its own copy of the scenes, as a file in its
+     * A class that a release of ZAS³ Ponder holds if it has its own copy of the scenes, as a file in its
      * jar. Releases since hold no code.
      */
     static final String ADDONS_OWN_SCENES = "io/github/west3436/zas/ponder/ZasPonderPlugin.class";
@@ -92,7 +94,7 @@ public final class PonderGate {
      * @param contentOn whether the content loads
      * @param ponder Ponder's version as its mod metadata gives it, such as {@code 1.0.82+mc1.21.1},
      *     or null if Ponder isn't installed
-     * @param addonHasScenes whether the addon is installed in a release that holds its own scenes
+     * @param addonHasScenes whether ZAS³ Ponder is installed in a release that holds its own scenes
      * @return the verdict
      */
     public static Verdict decide(boolean contentOn, @Nullable String ponder, boolean addonHasScenes) {
@@ -161,7 +163,7 @@ public final class PonderGate {
         }
     }
 
-    /** Looks in the addon's jar for its own scenes, as a file, which loads nothing. */
+    /** Looks in ZAS³ Ponder's jar for its own scenes, as a file, which loads nothing. */
     private static boolean addonHasScenes() {
         IModFileInfo addon = ModList.get().getModFileById(ADDON);
         return addon != null && Files.exists(addon.getFile().findResource(ADDONS_OWN_SCENES.split("/")));

@@ -1,5 +1,9 @@
 package io.github.west3436.zas.atmos.compat.jade;
 
+import io.github.west3436.ss13.compat.jade.Lead;
+import io.github.west3436.ss13.compat.jade.Leads;
+import io.github.west3436.ss13.compat.jade.Output;
+import io.github.west3436.ss13.compat.jade.Row;
 import io.github.west3436.zas.api.gas.GasMixture;
 import io.github.west3436.zas.api.gas.GasParcel;
 import io.github.west3436.zas.atmos.canister.CanisterBlockEntity;
@@ -63,8 +67,7 @@ public final class JadeReadoutTests {
 
     // ---- Helpers ---------------------------------------------------------------------------
 
-    private static void row(
-            GameTestHelper h, Reading.Row row, Reading.Lead lead, String id, double kpa, double kelvin, String what) {
+    private static void row(GameTestHelper h, Row row, Lead lead, String id, double kpa, double kelvin, String what) {
         h.assertValueEqual(row.lead(), lead, what + "'s lead");
         h.assertValueEqual(row.id(), id, what + "'s id");
         same(h, row.kpa(), kpa, what + "'s kPa");
@@ -81,17 +84,18 @@ public final class JadeReadoutTests {
      * Checks a reading's shares against a body's moles: every gas of half a percent or more, in the
      * order a gas's id sorts in, which is the device windows' order.
      */
-    private static void shares(GameTestHelper h, Reading reading, Map<ResourceLocation, Double> moles, String what) {
+    private static void shares(
+            GameTestHelper h, JadeProbe.Seen reading, Map<ResourceLocation, Double> moles, String what) {
         double total = moles.values().stream().mapToDouble(Double::doubleValue).sum();
-        List<Reading.Share> expected = new ArrayList<>();
+        List<Gases.Share> expected = new ArrayList<>();
         for (Map.Entry<ResourceLocation, Double> gas : new TreeMap<>(moles).entrySet()) {
             if (gas.getValue() / total >= 0.005) {
-                expected.add(new Reading.Share(gas.getKey().toString(), (float) (gas.getValue() / total)));
+                expected.add(new Gases.Share(gas.getKey().toString(), (float) (gas.getValue() / total)));
             }
         }
         h.assertValueEqual(reading.shares().size(), expected.size(), what + "'s gases listed");
         for (int i = 0; i < expected.size(); i++) {
-            Reading.Share share = reading.shares().get(i);
+            Gases.Share share = reading.shares().get(i);
             h.assertValueEqual(share.gas(), expected.get(i).gas(), what + "'s gas " + i);
             same(h, share.fraction(), expected.get(i).fraction(), what + "'s share of " + share.gas());
         }
@@ -100,13 +104,13 @@ public final class JadeReadoutTests {
     /** A reading of one body of gas: one row with the pressure icon, and the gases. */
     private static void body(
             GameTestHelper h,
-            Reading reading,
+            JadeProbe.Seen reading,
             double kpa,
             double kelvin,
             Map<ResourceLocation, Double> moles,
             String what) {
         h.assertValueEqual(reading.rows().size(), 1, what + "'s rows");
-        row(h, reading.rows().get(0), Reading.Lead.BODY, "", kpa, kelvin, what);
+        row(h, reading.rows().get(0), Leads.BODY, "", kpa, kelvin, what);
         shares(h, reading, moles, what);
     }
 
@@ -210,10 +214,10 @@ public final class JadeReadoutTests {
                 s.place(1, 1, 1, AtmosBlocks.CANISTER.get().defaultBlockState(), CanisterBlockEntity.class);
         Map<ResourceLocation, Double> moles = Map.of(Spot.N2, 120.0, Spot.O2, 30.0, Spot.CO2, 10.0, Spot.H2, 0.5);
         can.network().gas().add(new GasParcel(moles, Spot.T));
-        Reading reading = JadeProbe.reading(s.level, can.getBlockPos());
+        JadeProbe.Seen reading = JadeProbe.reading(s.level, can.getBlockPos());
         body(h, reading, can.network().gas().pressure(), Spot.T, moles, "the canister");
         h.assertValueEqual(
-                reading.shares().stream().map(Reading.Share::gas).toList(),
+                reading.shares().stream().map(Gases.Share::gas).toList(),
                 List.of("zas:carbon_dioxide", "zas:nitrogen", "zas:oxygen"),
                 "the canister's gases");
         s.clear();
@@ -367,7 +371,7 @@ public final class JadeReadoutTests {
                 AtmosBlocks.VOLUME_PUMP.get(),
                 AtmosBlocks.FILTER.get(),
                 AtmosBlocks.MIXER.get());
-        Reading.Lead[] leads = {Reading.Lead.IN, Reading.Lead.OUT, Reading.Lead.SIDE};
+        Leads[] leads = {Leads.IN, Leads.OUT, Leads.SIDE};
         for (int i = 0; i < blocks.size(); i++) {
             // Three blocks apart, so no port faces another device's.
             InlineDeviceEntity device =
@@ -379,7 +383,7 @@ public final class JadeReadoutTests {
                 device.port(port).network().gas().add(new GasParcel(Map.of(Spot.O2, 1.0 + port), 280 + 10 * port));
             }
             h.assertTrue(JadeProbe.asks(s.level, device.getBlockPos()), "a client wouldn't ask about " + what);
-            Reading reading = JadeProbe.reading(s.level, device.getBlockPos());
+            JadeProbe.Seen reading = JadeProbe.reading(s.level, device.getBlockPos());
             h.assertValueEqual(reading.rows().size(), ports, what + "'s rows");
             for (int port = 0; port < ports; port++) {
                 GasStore gas = device.port(port).network().gas();
@@ -406,11 +410,11 @@ public final class JadeReadoutTests {
         ElectrolyzerBlockEntity device =
                 s.place(1, 1, 3, AtmosBlocks.ELECTROLYZER.get().defaultBlockState(), ElectrolyzerBlockEntity.class);
         device.hydrogen().network().gas().add(new GasParcel(Map.of(Spot.H2, 2.0), 300));
-        Reading reading = JadeProbe.reading(s.level, device.getBlockPos());
+        JadeProbe.Seen reading = JadeProbe.reading(s.level, device.getBlockPos());
         h.assertValueEqual(reading.rows().size(), 2, "the electrolyzer's rows");
-        row(h, reading.rows().get(0), Reading.Lead.GAS, "zas:oxygen", 0, Double.NaN, "the oxygen outlet");
+        row(h, reading.rows().get(0), GasLead.GAS, "zas:oxygen", 0, Double.NaN, "the oxygen outlet");
         double kpa = device.hydrogen().network().gas().pressure();
-        row(h, reading.rows().get(1), Reading.Lead.GAS, "zas:hydrogen", kpa, 300, "the hydrogen outlet");
+        row(h, reading.rows().get(1), GasLead.GAS, "zas:hydrogen", kpa, 300, "the hydrogen outlet");
         h.assertTrue(reading.shares().isEmpty(), "the electrolyzer lists gases");
         s.clear();
         h.succeed();
@@ -439,9 +443,9 @@ public final class JadeReadoutTests {
 
         teg.setOn(true);
         teg.step();
-        Reading reading = JadeProbe.reading(s.level, pos);
+        JadeProbe.Seen reading = JadeProbe.reading(s.level, pos);
         h.assertTrue(reading.rows().isEmpty(), "a core with no gas reads " + reading.rows());
-        h.assertValueEqual(reading.output(), Reading.Output.power(Double.NaN, 0), "the output of a core with no gas");
+        h.assertValueEqual(reading.output(), new Output(Float.NaN, 0), "the output of a core with no gas");
 
         cold.inlet().network().gas().add(new GasParcel(Map.of(Spot.N2, 20.0), 250));
         hot.inlet().network().gas().add(new GasParcel(Map.of(Spot.N2, 20.0), 600));
@@ -450,11 +454,11 @@ public final class JadeReadoutTests {
         h.assertValueEqual(reading.rows().size(), 2, "the core's rows");
         GasStore hotGas = hot.inlet().network().gas();
         GasStore coldGas = cold.inlet().network().gas();
-        row(h, reading.rows().get(0), Reading.Lead.HOT, "", hotGas.pressure(), 600, "the hot stream");
-        row(h, reading.rows().get(1), Reading.Lead.COLD, "", coldGas.pressure(), 250, "the cold stream");
+        row(h, reading.rows().get(0), GasLead.HOT, "", hotGas.pressure(), 600, "the hot stream");
+        row(h, reading.rows().get(1), GasLead.COLD, "", coldGas.pressure(), 250, "the cold stream");
         h.assertTrue(teg.powerPerTick() > 0, "the core made no power");
         same(h, reading.output().fePerTick(), teg.powerPerTick(), "the core's FE/t");
-        h.assertFalse(reading.output().hasSpeed() || reading.output().hasGas(), "the core reads a speed or a gas");
+        h.assertFalse(reading.output().hasSpeed() || reading.made() != null, "the core reads a speed or a gas");
         h.assertTrue(reading.shares().isEmpty(), "the core lists gases");
         s.clear();
         h.succeed();
@@ -481,14 +485,14 @@ public final class JadeReadoutTests {
         double secondKpa = GasTankItem.contents(second).pressure();
         h.assertTrue(holder.put(first.copy()) && holder.put(second.copy()), "the holder refused a tank");
 
-        Reading reading = JadeProbe.reading(s.level, pos);
+        JadeProbe.Seen reading = JadeProbe.reading(s.level, pos);
         h.assertValueEqual(reading.rows().size(), 1, "the holder's rows with two tanks");
-        row(h, reading.rows().get(0), Reading.Lead.ITEM, id(second), secondKpa, Spot.T, "the air tank");
+        row(h, reading.rows().get(0), Leads.ITEM, id(second), secondKpa, Spot.T, "the air tank");
         shares(h, reading, air, "the air tank");
 
         h.assertTrue(holder.takeLast().is(AtmosItems.AIR_TANK.get()), "a click didn't take the air tank");
         reading = JadeProbe.reading(s.level, pos);
-        row(h, reading.rows().get(0), Reading.Lead.ITEM, id(first), firstKpa, Spot.T, "the oxygen tank");
+        row(h, reading.rows().get(0), Leads.ITEM, id(first), firstKpa, Spot.T, "the oxygen tank");
         shares(h, reading, oxygen, "the oxygen tank");
 
         holder.takeLast();
@@ -516,16 +520,16 @@ public final class JadeReadoutTests {
         double secondKpa = GasTankItem.contents(second).pressure();
 
         h.assertTrue(valve.fit(first.copy()), "the valve refused its first tank");
-        Reading reading = JadeProbe.reading(s.level, pos);
+        JadeProbe.Seen reading = JadeProbe.reading(s.level, pos);
         h.assertValueEqual(reading.rows().size(), 1, "the valve's rows with one tank");
-        row(h, reading.rows().get(0), Reading.Lead.ITEM, id(first), firstKpa, Spot.T, "the valve's first tank");
+        row(h, reading.rows().get(0), Leads.ITEM, id(first), firstKpa, Spot.T, "the valve's first tank");
         shares(h, reading, oxygen, "the valve's lone tank");
 
         h.assertTrue(valve.fit(second.copy()), "the valve refused its second tank");
         reading = JadeProbe.reading(s.level, pos);
         h.assertValueEqual(reading.rows().size(), 2, "the valve's rows with two tanks");
-        row(h, reading.rows().get(0), Reading.Lead.ITEM, id(first), firstKpa, Spot.T, "the valve's first tank");
-        row(h, reading.rows().get(1), Reading.Lead.ITEM, id(second), secondKpa, Spot.T, "the valve's second tank");
+        row(h, reading.rows().get(0), Leads.ITEM, id(first), firstKpa, Spot.T, "the valve's first tank");
+        row(h, reading.rows().get(1), Leads.ITEM, id(second), secondKpa, Spot.T, "the valve's second tank");
         h.assertTrue(reading.shares().isEmpty(), "a valve with two tanks lists gases");
         s.clear();
         h.succeed();

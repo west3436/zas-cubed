@@ -2,6 +2,7 @@ package io.github.west3436.zas.atmos.compat.cc;
 
 import dan200.computercraft.api.lua.LuaException;
 import dan200.computercraft.api.lua.LuaFunction;
+import io.github.west3436.ss13.compat.cc.Lua;
 import io.github.west3436.zas.api.atmosphere.AtmosphereSample;
 import io.github.west3436.zas.atmos.airlock.AirSensorBlock;
 import io.github.west3436.zas.atmos.airlock.AirSensorBlockEntity;
@@ -41,7 +42,7 @@ public final class AirSensorPeripheral extends DevicePeripheral<AirSensorBlockEn
     @LuaFunction(mainThread = true)
     public @Nullable Map<String, Double> getGases() throws LuaException {
         AtmosphereSample sample = device().sample();
-        return sample == null ? null : Lua.gases(sample.composition());
+        return sample == null ? null : GasLua.gases(sample.composition());
     }
 
     /** What its panel shows: {@code standby}, {@code cycling} or {@code alert}. */
