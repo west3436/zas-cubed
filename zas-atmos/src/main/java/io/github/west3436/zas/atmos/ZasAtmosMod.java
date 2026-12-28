@@ -11,6 +11,7 @@ import io.github.west3436.zas.atmos.failure.CanisterFailure;
 import io.github.west3436.zas.atmos.fluid.FluidConnection;
 import io.github.west3436.zas.atmos.gear.Encumbrance;
 import io.github.west3436.zas.atmos.gear.GearMaterials;
+import io.github.west3436.zas.atmos.pipe.PipeVision;
 import io.github.west3436.zas.atmos.registry.AtmosBlockEntities;
 import io.github.west3436.zas.atmos.registry.AtmosBlocks;
 import io.github.west3436.zas.atmos.registry.AtmosCapabilities;
@@ -71,6 +72,7 @@ public final class ZasAtmosMod {
         AtmosCreativeTab.register(modBus);
         AtmosCapabilities.register(modBus);
         ToolProviders.register(modBus);
+        PipeVision.register(modBus);
         AtmosSounds.register(modBus);
         AtmosServerConfig.register(container);
         CentralChunks.register(modBus);
