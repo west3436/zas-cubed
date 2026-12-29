@@ -176,14 +176,14 @@ if (compatMatrix || fusion) {
 // The compatibility matrix (NFR-025, the wiki's Release-Checklist page). Only -Pcompat.matrix=true adds these
 // mods, and only to this project's runs, so no jar and no ordinary run ever holds them.
 //
-// Sodium (mc1.21.1-0.8.13-neoforge) isn't here. Its NeoForge jar is a wrapper with the real mod nested
+// Sodium (mc1.21.1-0.8.15-neoforge) isn't here. Its NeoForge jar is a wrapper with the real mod nested
 // inside, and on a dev classpath the wrapper is picked in its place, so Sodium never loads. The client
 // launch takes all four mods from run/mods instead, as a player installs them. A dedicated server
 // wouldn't load Sodium anyway: all its mixins are client mixins.
 if (compatMatrix) {
     neoForge.runs.gameTestServer.systemProperty 'zas.compatMatrix', 'true'
     dependencies {
-        ['modernfix:5.27.27+mc1.21.1', 'ferrite-core:7.0.3-neoforge', 'lithium:mc1.21.1-0.15.4-neoforge'].each {
+        ['modernfix:5.29.2+mc1.21.1', 'ferrite-core:7.0.3-neoforge', 'lithium:mc1.21.1-0.15.4-neoforge'].each {
             runtimeOnly "maven.modrinth:$it"
             gametestRuntimeOnly "maven.modrinth:$it"
         }
