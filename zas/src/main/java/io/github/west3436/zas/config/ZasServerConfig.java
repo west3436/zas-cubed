@@ -55,6 +55,9 @@ public final class ZasServerConfig {
 
     public static final ModConfigSpec SPEC;
 
+    private static final String PRESET_KEY = "preset";
+    private static final String PRESET_OPTIONS_KEY = "preset_options";
+
     /**
      * The atmosphere preset as 1.2.0 kept it, which moved to SS13 Framework's preset file: read once
      * by {@link PresetMigration}, then reset to {@link AtmospherePreset#NORMAL}.
@@ -130,7 +133,7 @@ public final class ZasServerConfig {
                         "Moved: the atmosphere preset is SS13 Framework's now, in " + Presets.FILE_NAME + ",",
                         "which sets every mod's options at once; /zas preset and /ss13 preset change it. A",
                         "HARDCORE left here by ZAS 1.2.0 is carried over once, then set back to NORMAL.")
-                .defineEnum("preset", AtmospherePreset.NORMAL);
+                .defineEnum(PRESET_KEY, AtmospherePreset.NORMAL);
         EXCLUDED_DIMENSIONS = builder.comment(
                         "Dimension ids excluded from simulation, such as \"minecraft:the_end\".",
                         "No zones form there; queries still return the dimension's ambient.")
@@ -143,7 +146,7 @@ public final class ZasServerConfig {
                         "Moved: the options the preset sets are in " + Presets.FILE_NAME + ", under",
                         "[options.zas]. An override left here by ZAS 1.2.0 is carried over once, then set back",
                         "to \"" + PresetOption.FOLLOW_PRESET + "\".")
-                .push("preset_options");
+                .push(PRESET_OPTIONS_KEY);
         Map<String, ModConfigSpec.ConfigValue<Object>> moved = new LinkedHashMap<>();
         for (PresetOption<?> option : PresetOptions.all()) {
             String key = option.id().getPath();
@@ -262,6 +265,15 @@ public final class ZasServerConfig {
     }
 
     private ZasServerConfig() {}
+
+    /**
+     * Whether a top-level key only keeps what 1.2.0 had there until it's carried over ({@link
+     * #MOVED_PRESET}, {@link #MOVED_PRESET_OPTIONS}). Changing it does nothing, so the settings
+     * screen leaves it out.
+     */
+    public static boolean isMoved(String key) {
+        return key.equals(PRESET_KEY) || key.equals(PRESET_OPTIONS_KEY);
+    }
 
     /** Registers the config with the mod. */
     public static void register(ModContainer container) {

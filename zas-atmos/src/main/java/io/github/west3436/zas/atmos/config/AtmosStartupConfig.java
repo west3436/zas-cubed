@@ -17,7 +17,7 @@ public final class AtmosStartupConfig {
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
-        builder.comment("ZAS³ Atmospherics' content (CONT-155).").push("content");
+        builder.comment("ZAS³ Atmospherics' content.").push("content");
         CONTENT_ENABLED = builder.comment(
                         "false leaves the atmosphere simulation without the content: no blocks, items, recipes or",
                         "loot from zas_atmos. Read at startup. Set the same value on the server and every client.",

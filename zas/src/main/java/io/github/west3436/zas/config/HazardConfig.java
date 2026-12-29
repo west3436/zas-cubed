@@ -102,13 +102,13 @@ public final class HazardConfig {
 
     private static String comment(HazardType t) {
         return switch (t) {
-            case HYPOXIA -> "Hypoxia: the air meter drains in a breath with too little O2, then 2 HP/s (LIFE-003).";
-            case TOXIC_GAS -> "Toxic gas: the gases' hazard profiles, their effects and damage (LIFE-004).";
-            case DECOMPRESSION -> "Decompression: 1 HP/s below an effective 20 kPa (LIFE-010).";
-            case BAROTRAUMA -> "Barotrauma: up to 2 HP/s at or above an effective 550 kPa (LIFE-014).";
-            case FROSTBITE -> "Frostbite: below the comfort band (LIFE-011).";
-            case BURNS -> "Burns: above the comfort band (LIFE-011).";
-            case AIRFLOW_IMPACT -> "Airflow impact: being thrown against a block by airflow (FLOW).";
+            case HYPOXIA -> "Hypoxia: the air meter drains in a breath with too little O2, then 2 HP/s.";
+            case TOXIC_GAS -> "Toxic gas: the gases' hazard profiles, their effects and damage.";
+            case DECOMPRESSION -> "Decompression: 1 HP/s below an effective 20 kPa.";
+            case BAROTRAUMA -> "Barotrauma: up to 2 HP/s at or above an effective 550 kPa.";
+            case FROSTBITE -> "Frostbite: below the comfort band.";
+            case BURNS -> "Burns: above the comfort band.";
+            case AIRFLOW_IMPACT -> "Airflow impact: being thrown against a block by airflow.";
         };
     }
 
