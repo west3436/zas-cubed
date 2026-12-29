@@ -33,7 +33,7 @@ public final class ProtectionConfig {
     /** Defines the section; called once, by the server config. */
     static void define(ModConfigSpec.Builder builder) {
         builder.comment(
-                        "Worn protection (LIFE-024). Each armor slot covers a share of the body; pieces rated for",
+                        "Worn protection. Each armor slot covers a share of the body; pieces rated for",
                         "the pressure or temperature around the wearer add up their slots' shares to its",
                         "coverage c. (1 - c^5) of the pressure difference from 1 atm and (1 - c) of",
                         "temperature damage still reach it. The defaults add up to 1.")

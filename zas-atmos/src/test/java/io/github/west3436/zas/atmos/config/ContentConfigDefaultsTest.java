@@ -3,6 +3,8 @@ package io.github.west3436.zas.atmos.config;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.electronwill.nightconfig.core.UnmodifiableConfig;
+import io.github.west3436.zas.config.SettingNames;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import net.neoforged.neoforge.common.ModConfigSpec;
@@ -58,6 +60,13 @@ class ContentConfigDefaultsTest {
     @Test
     void cont_155_the_content_is_on_by_default() {
         assertEquals(Map.of("content.enabled", true), defaults(AtmosStartupConfig.SPEC));
+    }
+
+    /** Every setting on the content mod's settings screen has a name (CLIENT-007). */
+    @Test
+    void client_007_each_setting_has_a_name() {
+        assertEquals(List.of(), SettingNames.problems("zas_atmos", AtmosServerConfig.SPEC, key -> false));
+        assertEquals(List.of(), SettingNames.problems("zas_atmos", AtmosStartupConfig.SPEC, key -> false));
     }
 
     /** Every key of a config, as {@code section.key}, with its default. */

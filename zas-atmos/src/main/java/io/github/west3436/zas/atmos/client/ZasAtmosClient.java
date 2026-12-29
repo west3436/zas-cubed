@@ -39,6 +39,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -47,6 +48,8 @@ import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.neoforge.client.gui.ConfigurationScreen;
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -70,7 +73,9 @@ public final class ZasAtmosClient {
             GLFW.GLFW_KEY_B,
             "key.categories.zas");
 
-    public ZasAtmosClient(IEventBus modBus) {
+    public ZasAtmosClient(IEventBus modBus, ModContainer container) {
+        // The Mods screen's Config button. It's there with the content off too, to turn it back on.
+        container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         // SS13 Framework's device loops play through ZAS³'s sound manager, so they fade in thin air:
         // any mod's, content or not.
         DeviceLoops.playWith((source, sound, at, volume, range) -> ClientSounds.loop(

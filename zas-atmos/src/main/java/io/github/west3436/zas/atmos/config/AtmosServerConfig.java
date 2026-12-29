@@ -205,70 +205,69 @@ public final class AtmosServerConfig {
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
-        builder.comment("Power: what each device draws while it runs, in FE/t (CONT-065), and the power sources.")
+        builder.comment("Power: what each device draws while it runs, in FE/t, and the power sources.")
                 .push("power");
         VENT_DRAW = builder.comment("Vent").defineInRange("vent", 10, 0, 100_000);
         SCRUBBER_DRAW =
                 builder.comment("Scrubber, while it scrubs or siphons").defineInRange("scrubber", 15, 0, 100_000);
         SCRUBBER_PANIC_DRAW = builder.comment("Scrubber, in panic").defineInRange("scrubber_panic", 30, 0, 100_000);
-        HEATER_DRAW = builder.comment(
-                        "Heater, from its battery while it heats at full power; in proportion below it (CONT-087)")
+        HEATER_DRAW = builder.comment("Heater, from its battery while it heats at full power; in proportion below it")
                 .defineInRange("heater", 60, 0, 100_000);
-        HEATER_WATTS = builder.comment("The most heat a heater adds, in W, not FE/t (CONT-087)")
+        HEATER_WATTS = builder.comment("The most heat a heater adds, in W, not FE/t")
                 .defineInRange("heater_watts", 5_000, 0, 1_000_000);
         AIR_CONDITIONER_DRAW = builder.comment(
-                        "Air conditioner, from its battery while it cools at full power; in proportion below it (CONT-087)")
+                        "Air conditioner, from its battery while it cools at full power; in proportion below it")
                 .defineInRange("air_conditioner", 60, 0, 100_000);
-        AIR_CONDITIONER_WATTS = builder.comment("The most heat an air conditioner takes, in W, not FE/t (CONT-087)")
+        AIR_CONDITIONER_WATTS = builder.comment("The most heat an air conditioner takes, in W, not FE/t")
                 .defineInRange("air_conditioner_watts", 5_000, 0, 1_000_000);
-        PORTABLE_SCRUBBER_DRAW = builder.comment("Portable scrubber, from its battery while it moves gas (CONT-018)")
+        PORTABLE_SCRUBBER_DRAW = builder.comment("Portable scrubber, from its battery while it moves gas")
                 .defineInRange("portable_scrubber", 15, 0, 100_000);
-        PORTABLE_PUMP_DRAW = builder.comment("Portable pump, from its battery while it moves gas (CONT-018)")
+        PORTABLE_PUMP_DRAW = builder.comment("Portable pump, from its battery while it moves gas")
                 .defineInRange("portable_pump", 20, 0, 100_000);
-        RECHARGER_DRAW = builder.comment("Recharger, from its controller while it charges (CONT-113)")
+        RECHARGER_DRAW = builder.comment("Recharger, from its controller while it charges")
                 .defineInRange("recharger", 40, 0, 100_000);
-        RECHARGER_RATE = builder.comment("What a recharger puts into its battery while it charges, in FE/t (CONT-113)")
+        RECHARGER_RATE = builder.comment("What a recharger puts into its battery while it charges, in FE/t")
                 .defineInRange("recharger_rate", 28, 0, 100_000);
-        IGNITER_DRAW = builder.comment("Igniter, from its controller while it gets a redstone signal (CONT-105)")
+        IGNITER_DRAW = builder.comment("Igniter, from its controller while it gets a redstone signal")
                 .defineInRange("igniter", 20, 0, 100_000);
-        PRESSURE_PUMP_DRAW = builder.comment("Pressure pump, from its controller while it is on (CONT-065)")
+        PRESSURE_PUMP_DRAW = builder.comment("Pressure pump, from its controller while it is on")
                 .defineInRange("pressure_pump", 20, 0, 100_000);
-        VOLUME_PUMP_DRAW = builder.comment("Volume pump, from its controller while it is on (CONT-065)")
+        VOLUME_PUMP_DRAW = builder.comment("Volume pump, from its controller while it is on")
                 .defineInRange("volume_pump", 20, 0, 100_000);
-        FILTER_DRAW = builder.comment("Filter, from its controller while it is on (CONT-065)")
-                .defineInRange("filter", 20, 0, 100_000);
-        MIXER_DRAW = builder.comment("Mixer, from its controller while it is on (CONT-065)")
-                .defineInRange("mixer", 20, 0, 100_000);
-        ELECTROLYZER_DRAW = builder.comment("Electrolyzer, from its controller while it is on (CONT-065)")
+        FILTER_DRAW =
+                builder.comment("Filter, from its controller while it is on").defineInRange("filter", 20, 0, 100_000);
+        MIXER_DRAW =
+                builder.comment("Mixer, from its controller while it is on").defineInRange("mixer", 20, 0, 100_000);
+        ELECTROLYZER_DRAW = builder.comment("Electrolyzer, from its controller while it is on")
                 .defineInRange("electrolyzer", 80, 0, 100_000);
-        CONTROLLER_DRAW = builder.comment("Area air controller, its own base draw (CONT-065)")
+        CONTROLLER_DRAW = builder.comment("Area air controller, its own base draw")
                 .defineInRange("area_air_controller", 5, 0, 100_000);
-        FIRE_ALARM_DRAW = builder.comment("Fire alarm, from its controller (CONT-044)")
-                .defineInRange("fire_alarm", 1, 0, 100_000);
+        FIRE_ALARM_DRAW = builder.comment("Fire alarm, from its controller").defineInRange("fire_alarm", 1, 0, 100_000);
         AIRLOCK_CONTROLLER_DRAW = builder.comment(
-                        "Airlock controller, its own draw, from its controller; its vents' draws add to it (CONT-141)")
+                        "Airlock controller, its own draw, from its controller; its vents' draws add to it")
                 .defineInRange("airlock_controller", 1, 0, 100_000);
         CONTROLLER_BUFFER = builder.comment(
-                        "The area air controller's buffer, in FE (CONT-062). It fills from FE blocks next to it.",
+                        "The area air controller's buffer, in FE. It fills from FE blocks next to it.",
                         "It holds more while its parts and its thermostat need more than this in a second.")
                 .defineInRange("area_air_controller_buffer", 10_000, 1_000, 1_000_000);
-        CENTRAL_DRAW = builder.comment("Central atmospherics controller, its own base draw (CONT-115)")
+        CENTRAL_DRAW = builder.comment("Central atmospherics controller, its own base draw")
+                // The settings screen looks a name up by the key alone, which is the section's below too.
+                .translation("zas_atmos.configuration.power.central_controller")
                 .defineInRange("central_controller", 5, 0, 100_000);
         CENTRAL_BUFFER = builder.comment(
-                        "The central atmospherics controller's buffer, in FE (CONT-115). It fills from FE blocks next to it.")
+                        "The central atmospherics controller's buffer, in FE. It fills from FE blocks next to it.")
                 .defineInRange("central_controller_buffer", 100_000, 1_000, 10_000_000);
-        GENERATOR_OUTPUT = builder.comment("What the generator makes while it burns, in FE/t (CONT-061)")
+        GENERATOR_OUTPUT = builder.comment("What the generator makes while it burns, in FE/t")
                 .defineInRange("generator_output", 40, 0, 100_000);
         GENERATOR_BUFFER = builder.comment("The generator's own store, in FE. It stops taking new fuel when full.")
                 .defineInRange("generator_buffer", 8_000, 1_000, 30_000);
         GENERATOR_SECONDS_PER_FUEL = builder.comment(
                         "How long one coal burns in the generator, in seconds. Other furnace fuels burn",
-                        "for this times their furnace burn time over coal's (CONT-066)")
+                        "for this times their furnace burn time over coal's")
                 .defineInRange("generator_seconds_per_fuel", 80, 1, 1_600);
         builder.pop();
 
-        builder.comment("The thermoelectric generator and the gas turbine (CONT-157 to CONT-164).")
-                .push("generators");
+        builder.comment("The thermoelectric generator and the gas turbine.").push("generators");
         JOULES_PER_FE = builder.comment(
                         "The work, in J, that makes one FE in the TEG and the turbine. Their heat and work",
                         "are reckoned in J, so the energy that leaves the gas as FE is this many J each.",
@@ -276,128 +275,121 @@ public final class AtmosServerConfig {
                 .defineInRange("joules_per_fe", 2.5, 0.01, 1_000_000.0);
         TEG_CARNOT_FRACTION = builder.comment(
                         "The TEG's efficiency as a share of the Carnot efficiency of its two streams' inlet",
-                        "temperatures (CONT-158). It never turns more heat into work than the second law allows.")
+                        "temperatures. It never turns more heat into work than the second law allows.")
                 .defineInRange("teg_carnot_fraction", 0.5, 0.0, 1.0);
         TEG_BUFFER = builder.comment("The TEG's own FE store. It makes no FE while full.")
                 .defineInRange("teg_buffer", 100_000, 1_000, 10_000_000);
         CIRCULATOR_FRICTION_KPA = builder.comment(
                         "The pressure difference a circulator keeps across itself, in kPa: it moves gas only",
-                        "while its inlet is more than this above its outlet (CONT-157)")
+                        "while its inlet is more than this above its outlet")
                 .defineInRange("circulator_friction_kpa", 5.0, 0.0, 1_000.0);
-        CIRCULATOR_MAX_FLOW = builder.comment(
-                        "The most a circulator moves per second, in L at its inlet's conditions (CONT-157)")
+        CIRCULATOR_MAX_FLOW = builder.comment("The most a circulator moves per second, in L at its inlet's conditions")
                 .defineInRange("circulator_max_flow", 500.0, 1.0, 100_000.0);
-        TURBINE_MAX_RPM = builder.comment("The gas turbine's top speed, in rpm (CONT-161)")
+        TURBINE_MAX_RPM = builder.comment("The gas turbine's top speed, in rpm")
                 .defineInRange("turbine_max_rpm", 10_000, 100, 1_000_000);
         TURBINE_SPIN_ENERGY_KJ = builder.comment(
                         "The energy in the turbine's shaft at its top speed, in kJ: how long it takes to spin",
-                        "up and down (CONT-161)")
+                        "up and down")
                 .defineInRange("turbine_spin_energy_kj", 500.0, 1.0, 1_000_000.0);
         TURBINE_MAX_OUTPUT = builder.comment(
                         "What the turbine's generator makes at top speed, in FE/t; it makes this times",
-                        "(rpm / top speed)^0.8, and never more than the shaft holds (CONT-162)")
+                        "(rpm / top speed)^0.8, and never more than the shaft holds")
                 .defineInRange("turbine_max_output", 1_000, 0, 1_000_000);
         TURBINE_EFFICIENCY = builder.comment(
-                        "The share of an ideal expansion's work the turbine takes from the gas it lets out (CONT-161)")
+                        "The share of an ideal expansion's work the turbine takes from the gas it lets out")
                 .defineInRange("turbine_efficiency", 0.8, 0.0, 1.0);
         COMPRESSOR_EFFICIENCY = builder.comment(
-                        "An ideal compression's work over what the compressor spends; the rest heats the gas too",
-                        "(CONT-160)")
+                        "An ideal compression's work over what the compressor spends; the rest heats the gas too")
                 .defineInRange("compressor_efficiency", 0.8, 0.05, 1.0);
         TURBINE_MAX_BURN = builder.comment(
-                        "The most a turbine controller's burn rate may be set to, in mol of fuel per second",
-                        "(CONT-160, CONT-163)")
+                        "The most a turbine controller's burn rate may be set to, in mol of fuel per second")
                 .defineInRange("turbine_max_burn", 4.0, 0.01, 100.0);
         TURBINE_OXIDIZER_FRACTION = builder.comment(
                         "The oxidizer's share of the turbine's chamber that its compressor keeps it at, at least,",
-                        "while it has oxidizer to give (CONT-160)")
+                        "while it has oxidizer to give")
                 .defineInRange("turbine_oxidizer_fraction", 0.2, 0.0, 1.0);
         TURBINE_NOZZLE = builder.comment(
                         "The turbine's nozzle: the mol it lets out each second for each kPa its chamber is above",
                         "its exhaust, never more than would even the two out. Narrower holds the chamber's",
-                        "pressure higher, so it takes more work from the gas (CONT-161)")
+                        "pressure higher, so it takes more work from the gas")
                 .defineInRange("turbine_nozzle_flow", 0.005, 0.0, 10.0);
-        TURBINE_MAX_FLOW = builder.comment(
-                        "The most the turbine lets out per second, in L at the chamber's conditions (CONT-161)")
+        TURBINE_MAX_FLOW = builder.comment("The most the turbine lets out per second, in L at the chamber's conditions")
                 .defineInRange("turbine_max_flow", 2_500.0, 0.0, 1_000_000.0);
         TURBINE_FRICTION = builder.comment(
                         "The share of its shaft's energy the turbine loses each second to friction, as heat",
-                        "into its chamber (CONT-161)")
+                        "into its chamber")
                 .defineInRange("turbine_friction", 0.01, 0.0, 1.0);
         TURBINE_BRAKE = builder.comment(
                         "The share of its shaft's energy the turbine's brake takes each second while its engine",
                         "is off, as heat into its chamber; below the slowest its blades show turning, it takes",
-                        "the rest. Without it a shaft with nowhere to send its power coasts for minutes (CONT-161)")
+                        "the rest. Without it a shaft with nowhere to send its power coasts for minutes")
                 .defineInRange("turbine_brake", 0.3, 0.0, 1.0);
         TURBINE_BUFFER = builder.comment(
-                        "A turbine controller's FE store. Its turbine's generator makes no FE while it is full",
-                        "(CONT-162)")
+                        "A turbine controller's FE store. Its turbine's generator makes no FE while it is full")
                 .defineInRange("turbine_buffer", 100_000, 1_000, 10_000_000);
         builder.pop();
 
-        builder.comment("The area air controller (CONT-040, CONT-043).").push("controller");
+        builder.comment("The area air controller.").push("controller");
         BREACH_DROP_KPA = builder.comment(
                         "A fall in its zone's pressure, in kPa within one atmos tick, that sends a controller to danger 2 at once, as a",
-                        "breach does (CONT-043). Only for presets with a pressure min2 above 0, and only while the pressure is below min1. 0 turns it off.")
+                        "breach does. Only for presets with a pressure min2 above 0, and only while the pressure is below min1. 0 turns it off.")
                 .defineInRange("breach_drop_kpa", 10.0, 0.0, 1_000.0);
         THERMOSTAT_BAND = builder.comment(
                         "How far, in K, its zone may drift from a controller's target temperature before its vents start",
-                        "heating or its scrubbers start cooling (CONT-165). Each stops at the target.")
+                        "heating or its scrubbers start cooling. Each stops at the target.")
                 .defineInRange("thermostat_band_k", Thermostat.DEFAULT_BAND, 0.0, 100.0);
         builder.pop();
 
-        builder.comment("Pipe overpressure (CONT-005, CONT-108, CONT-168).").push("pipes");
+        builder.comment("Pipe overpressure.").push("pipes");
         PIPE_BURST_KPA = builder.comment(
                         "A network more than this over a segment's cell, in kPa, bursts one such segment: it is destroyed",
-                        "and the network's gas goes into its cell (CONT-108). 10,132.5 is 100 atm. 0 turns bursting off.")
+                        "and the network's gas goes into its cell. 10,132.5 is 100 atm. 0 turns bursting off.")
                 .defineInRange("burst_kpa", PipeBurst.THRESHOLD_KPA, 0.0, 1_000_000.0);
         PIPE_LEAK_KPA = builder.comment(
                         "A network more than this over a segment's cell, in kPa, and not bursting, leaks there: one such",
-                        "segment, chosen at random, lets gas into its cell until the network is back under (CONT-168).",
+                        "segment, chosen at random, lets gas into its cell until the network is back under.",
                         "0 turns leaks off. 7,599 is 75 atm.")
                 .defineInRange("leak_kpa", 0.0, 0.0, 1_000_000.0);
         PIPE_LEAK_RATE = builder.comment(
                         "The share per second of what would even the leaking segment's network out with its cell that a",
-                        "leak lets out, so it leaks faster the higher the pressure difference (CONT-168). An open pipe end",
+                        "leak lets out, so it leaks faster the higher the pressure difference. An open pipe end",
                         "is 0.163.")
                 .defineInRange("leak_rate", PipeLeak.DEFAULT_RATE, 0.0, 1.0);
         builder.pop();
 
-        builder.comment("The central atmospherics controller (CONT-116, CONT-122).")
-                .push("central_controller");
+        builder.comment("The central atmospherics controller.").push("central_controller");
         CENTRAL_MAX_RANGE = builder.comment(
                         "The most chunks a central controller reaches from its own, as a square of chunks at any height,",
-                        "and its range when placed. A player may lower one's range in its GUI (CONT-117).")
+                        "and its range when placed. A player may lower one's range in its GUI.")
                 .defineInRange("max_range_chunks", 10, 1, 32);
         CENTRAL_FORCE_LOAD = builder.comment(
-                        "Whether a central controller keeps its own chunk and the 8 around it loaded (CONT-122)")
+                        "Whether a central controller keeps its own chunk and the 8 around it loaded")
                 .define("force_load", true);
         builder.pop();
 
-        builder.comment("How tanks and canisters fail (CONT-038, CONT-102).").push("containers");
-        EXPLOSION_POWER_CAP = builder.comment(
-                        "The most power a tank's or canister's explosion can have (CONT-109). TNT is 4.")
+        builder.comment("How tanks and canisters fail.").push("containers");
+        EXPLOSION_POWER_CAP = builder.comment("The most power a tank's or canister's explosion can have. TNT is 4.")
                 .defineInRange("explosion_power_cap", ContainerFailure.DEFAULT_POWER_CAP, 0.0, 64.0);
         builder.pop();
 
-        builder.comment("Breathing gear (CONT-089).").push("gear");
+        builder.comment("Breathing gear.").push("gear");
         HARDSUIT_SLOWDOWN = builder.comment(
-                        "The share of movement speed each hardsuit piece worn takes away (CONT-089): 0.1 is 10 %,",
+                        "The share of movement speed each hardsuit piece worn takes away: 0.1 is 10 %,",
                         "so the full suit leaves 60 %.")
                 .defineInRange("hardsuit_slowdown", 0.1, 0.0, 0.25);
         builder.pop();
 
-        builder.comment("Radiator pipe (HEAT-020, HEAT-021).").push("radiators");
+        builder.comment("Radiator pipe.").push("radiators");
         RADIATOR_CONDUCTANCE = builder.comment(
-                        "Each segment's conductance to the gas of its cell, in W/K (HEAT-020). 0 stops it exchanging",
+                        "Each segment's conductance to the gas of its cell, in W/K. 0 stops it exchanging",
                         "heat with gas; it still radiates in a vacuum.")
                 .defineInRange("conductance", RadiatorMath.DEFAULT_CONDUCTANCE, 0.0, 10_000.0);
         RADIATOR_EMISSIVITY = builder.comment(
-                        "Each segment's emissivity in the open air of a vacuum, over 1 m² (HEAT-021). 0 stops it radiating.")
+                        "Each segment's emissivity in the open air of a vacuum, over 1 m². 0 stops it radiating.")
                 .defineInRange("emissivity", RadiatorMath.DEFAULT_EMISSIVITY, 0.0, 1.0);
         builder.pop();
 
-        builder.comment("Other mods' fluid tanks and pipes that hold gases as fluids (COMPAT-141, COMPAT-142).")
+        builder.comment("Other mods' fluid tanks and pipes that hold gases as fluids.")
                 .push("fluids");
         FLUID_MIN_PURITY = builder.comment(
                         "A fluid tank holds one fluid, and a pipe holds a mixture. Gas leaves a pipe for another",
@@ -407,7 +399,7 @@ public final class AtmosServerConfig {
                         "the rule off: each gas then leaves on its own, as a filter would take it.")
                 .defineInRange("min_purity", GasPurity.DEFAULT_MIN_SHARE, 0.0, 1.0);
         builder.pop();
-        builder.comment("The creative gas miner (CONT-180, CONT-181).").push("gas_miner");
+        builder.comment("The creative gas miner.").push("gas_miner");
         GAS_MINER_RATE = builder.comment(
                         "The most gas a miner adds to the room in front of it, in mol/s. It adds less as the",
                         "room nears its target.")
@@ -423,7 +415,7 @@ public final class AtmosServerConfig {
                 .define("anyone_can_change", false);
         builder.pop();
 
-        builder.comment("A tank transfer valve's remote signaler and proximity sensor (CONT-186, CONT-187).")
+        builder.comment("A tank transfer valve's remote signaler and proximity sensor.")
                 .push("ttv_triggers");
         SIGNALER_RANGE = builder.comment(
                         "How far a remote signaler's signal reaches, in blocks, within its dimension and its",
