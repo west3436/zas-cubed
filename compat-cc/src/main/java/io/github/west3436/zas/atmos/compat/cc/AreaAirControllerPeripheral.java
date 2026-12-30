@@ -205,9 +205,10 @@ public final class AreaAirControllerPeripheral extends DevicePeripheral<AreaAirC
     }
 
     /**
-     * Its parts at its last step: each a table of its {@code block}'s id, its {@code x}, {@code y}
-     * and {@code z}, whether it is {@code inZone}, whether it is {@code linked}, whether it is
-     * {@code powered}, whether another provider powers it ({@code byAnother}: an APC or an airlock
+     * Its parts at its last step, the devices it powers and then its firelocks: each a table of its
+     * {@code block}'s id, its {@code x}, {@code y} and {@code z}, whether it is {@code inZone},
+     * whether it is {@code linked}, whether it is {@code powered} (always, for a firelock, which
+     * needs none), whether another provider powers it ({@code byAnother}: an APC or an airlock
      * controller, the controller only ordering it), and the {@code label} a player gave it, left
      * out if it has none.
      */

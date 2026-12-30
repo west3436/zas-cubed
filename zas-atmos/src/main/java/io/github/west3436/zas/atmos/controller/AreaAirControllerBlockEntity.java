@@ -18,10 +18,13 @@ import io.github.west3436.zas.api.mutation.PinResult;
 import io.github.west3436.zas.api.mutation.SourceId;
 import io.github.west3436.zas.api.mutation.ZonePins;
 import io.github.west3436.zas.atmos.ZasAtmosMod;
+import io.github.west3436.zas.atmos.airlock.AirlockBlock;
 import io.github.west3436.zas.atmos.config.AtmosServerConfig;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
 import io.github.west3436.zas.atmos.device.ZoneIndex;
 import io.github.west3436.zas.atmos.firealarm.FireAlarmBlockEntity;
+import io.github.west3436.zas.atmos.firelock.FirelockBlock;
+import io.github.west3436.zas.atmos.firelock.FirelockDoorBlock;
 import io.github.west3436.zas.atmos.firelock.FirelockLogic;
 import io.github.west3436.zas.atmos.heater.AirConditionerMath;
 import io.github.west3436.zas.atmos.heater.HeaterMath;
@@ -49,6 +52,7 @@ import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -88,9 +92,11 @@ import org.jetbrains.annotations.Nullable;
  */
 public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuProvider, Labelled, PowerProvider {
     /**
-     * A part the controller covers, as the GUI lists it (CONT-049).
+     * A part the controller covers, as the GUI lists it (CONT-049): a device it powers, or a firelock
+     * it closes.
      *
-     * @param powered whether it has power this step, from the controller or from another provider
+     * @param powered whether it has power this step, from the controller or from another provider;
+     *     true for a firelock, which works without any
      * @param byAnother whether another provider powers it: an APC, the controller only ordering it, or
      *     an airlock controller or another area air controller, which orders it too
      * @param label what a player called it, or the empty string
@@ -102,7 +108,13 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
             boolean linked,
             boolean powered,
             boolean byAnother,
-            String label) {}
+            String label) {
+        /** Whether it is a firelock, or a door with one, which needs no power. */
+        public boolean firelock() {
+            Block kind = BuiltInRegistries.BLOCK.get(block);
+            return kind instanceof FirelockBlock || kind instanceof FirelockDoorBlock || kind instanceof AirlockBlock;
+        }
+    }
 
     private final EnergyStore buffer = new EnergyStore(
             () -> (int) Math.min(
@@ -743,9 +755,35 @@ public class AreaAirControllerBlockEntity extends AtmosDevice implements MenuPro
         return ratings.clone();
     }
 
-    /** The parts it covered at its last step (CONT-049). */
+    /**
+     * The parts it covered at its last step (CONT-049): the devices it powers, then the firelocks it
+     * closes at danger 2 (CONT-043).
+     */
     public List<Part> parts() {
-        return parts;
+        if (!(level instanceof ServerLevel server)) {
+            return parts;
+        }
+        List<Part> all = new ArrayList<>(parts);
+        // Looked up here and not at each step, as only an open window or a computer asks for them.
+        for (FirelockLogic.Holder h : AtmosDevice.loaded(server, FirelockLogic.Holder.class)) {
+            if (!(h instanceof BlockEntity be) || be.isRemoved() || !h.hasFirelock()) {
+                continue;
+            }
+            BlockPos at = h.firelockDoor().linkPos();
+            boolean in = coveredZone.filter(h.firelock()::borders).isPresent();
+            boolean linked = links.contains(at);
+            if (in || linked) {
+                all.add(new Part(
+                        BuiltInRegistries.BLOCK.getKey(be.getBlockState().getBlock()),
+                        at,
+                        in,
+                        linked,
+                        true,
+                        false,
+                        be instanceof Labelled named ? named.label() : ""));
+            }
+        }
+        return List.copyOf(all);
     }
 
     /** The outcome of its last pin, or null before one completes. */

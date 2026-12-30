@@ -4,6 +4,7 @@ import io.github.west3436.ss13.device.LoadedBlocks;
 import io.github.west3436.zas.api.atmosphere.AtmosphereSample;
 import io.github.west3436.zas.api.atmosphere.AtmosphereState;
 import io.github.west3436.zas.api.atmosphere.Atmospheres;
+import io.github.west3436.zas.api.atmosphere.ZoneId;
 import io.github.west3436.zas.atmos.controller.AreaAirControllerBlockEntity;
 import io.github.west3436.zas.atmos.device.AtmosDevice;
 import java.util.ArrayList;
@@ -86,6 +87,11 @@ public final class FirelockLogic {
     private int reclose = -1;
     private Optional<Lockdown> lockdown = Optional.empty();
 
+    /** The zones on its two sides at its last step, for the controllers that list it. Not saved. */
+    private Optional<ZoneId> frontZone = Optional.empty();
+
+    private Optional<ZoneId> backZone = Optional.empty();
+
     /** One atmos tick of the firelock on {@code door}. */
     public void step(ServerLevel level, Door door) {
         AtmosphereSample a = Atmospheres.at(level, door.front());
@@ -93,6 +99,8 @@ public final class FirelockLogic {
         if (a.state() == AtmosphereState.UNRESOLVED || b.state() == AtmosphereState.UNRESOLVED) {
             return;
         }
+        frontZone = a.zone();
+        backZone = b.zone();
         boolean was = alarm;
         alarm = alarmed(level, door.linkPos(), a, b);
         boolean open = door.isOpen();
@@ -196,6 +204,12 @@ public final class FirelockLogic {
         return lockdown;
     }
 
+    /** Whether either of its sides was in a zone at its last step. */
+    public boolean borders(ZoneId zone) {
+        return frontZone.filter(zone::equals).isPresent()
+                || backZone.filter(zone::equals).isPresent();
+    }
+
     /** Whether a controller covering either side was at danger 2 at its last step. */
     public boolean alarm() {
         return alarm;
@@ -213,6 +227,8 @@ public final class FirelockLogic {
         closedByAlarm = false;
         reclose = -1;
         lockdown = Optional.empty();
+        frontZone = Optional.empty();
+        backZone = Optional.empty();
     }
 
     /**

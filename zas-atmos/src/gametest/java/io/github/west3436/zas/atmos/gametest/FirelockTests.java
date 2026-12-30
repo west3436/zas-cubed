@@ -315,7 +315,8 @@ public final class FirelockTests {
     /**
      * A real vent in room B, linked with the multitool to the controller in room A across the
      * firelock, is powered from the controller's buffer and follows its orders, and the controller
-     * lists it as linked, not in its zone (CONT-042, CONT-068).
+     * lists it as linked, not in its zone (CONT-042, CONT-068). After it comes the firelock, which has
+     * one side in the controller's zone (CONT-043).
      */
     @GameTest(template = "empty", batch = BATCH)
     public static void cont_042_a_vent_linked_across_a_firelock_is_powered_and_commanded(GameTestHelper h) {
@@ -340,9 +341,13 @@ public final class FirelockTests {
             h.assertTrue(vent.power().source() == a, "the vent's power isn't the controller's");
             h.assertTrue(vent.controlled(), "the linked vent isn't controlled");
             h.assertValueEqual(vent.controller(), java.util.Optional.of(a.getBlockPos()), "the vent's controller");
-            h.assertValueEqual(a.parts().size(), 1, "parts listed");
+            h.assertValueEqual(a.parts().size(), 2, "parts listed");
             AreaAirControllerBlockEntity.Part listed = a.parts().get(0);
             h.assertTrue(listed.linked() && !listed.inZone() && listed.powered(), "the vent's listing: " + listed);
+            h.assertFalse(listed.firelock(), "the vent is listed as a firelock");
+            AreaAirControllerBlockEntity.Part door = a.parts().get(1);
+            h.assertValueEqual(door.pos(), f.getBlockPos(), "where the firelock is listed");
+            h.assertTrue(door.inZone() && !door.linked() && door.firelock(), "the firelock's listing: " + door);
             h.assertTrue(open(s), "the firelock closed");
         });
     }
@@ -371,6 +376,7 @@ public final class FirelockTests {
             h.assertValueEqual(c.danger(), 2, "C's danger");
             h.assertTrue(vent.power().isPowered(), "the linked vent has no power");
             h.assertTrue(open(s), "C, linked to a vent in B, closed B's firelock");
+            h.assertValueEqual(listed(c, f), java.util.Optional.empty(), "C lists B's firelock before it is linked");
 
             // Link the firelock with a right click of the multitool on its upper half, through the
             // server's handling of a client's click, so the firelock's own use gets its turn.
@@ -386,10 +392,23 @@ public final class FirelockTests {
                     "the click on the firelock passed");
             h.assertTrue(c.links().contains(f.getBlockPos()), "the firelock's lower half isn't linked: " + c.links());
             h.assertTrue(open(s), "the multitool opened or closed the firelock");
+            f.setLabel("Bulkhead");
+            AreaAirControllerBlockEntity.Part door = listed(c, f)
+                    .orElseThrow(() -> new GameTestAssertException("C doesn't list the firelock linked to it"));
+            h.assertTrue(
+                    door.linked() && !door.inZone() && door.firelock() && door.powered() && !door.byAnother(),
+                    "the linked firelock's listing: " + door);
+            h.assertValueEqual(door.label(), "Bulkhead", "the listed firelock's label");
             s.cycle(c, vent, f);
             h.assertFalse(open(s), "C didn't close the firelock linked to it");
             h.assertTrue(f.closedByAlarm(), "closed, but not by the alarm");
         });
+    }
+
+    /** How a controller lists a firelock, if it does. */
+    private static java.util.Optional<AreaAirControllerBlockEntity.Part> listed(
+            AreaAirControllerBlockEntity c, FirelockBlockEntity f) {
+        return c.parts().stream().filter(p -> p.pos().equals(f.getBlockPos())).findFirst();
     }
 
     // ---- The breach alarm (CONT-043) -------------------------------------------------------

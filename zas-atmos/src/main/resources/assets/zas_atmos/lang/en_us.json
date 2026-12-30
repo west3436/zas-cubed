@@ -126,6 +126,7 @@
   "gui.zas_atmos.controller.from.zone_and_link": "Zone and linked",
   "gui.zas_atmos.controller.part_on": "On",
   "gui.zas_atmos.controller.part_off": "No power",
+  "gui.zas_atmos.controller.part_unpowered": "None needed",
   "gui.zas_atmos.controller.part_another": "By another",
   "gui.zas_atmos.controller.part_another.tooltip": "Powered by an APC, an airlock controller or another area air controller. This one takes over when that goes.",
   "gui.zas_atmos.controller.label.central": "Central",
