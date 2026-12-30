@@ -23,17 +23,28 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import mezz.jei.api.ingredients.subtypes.ISubtypeInterpreter;
 import mezz.jei.api.ingredients.subtypes.UidContext;
 import mezz.jei.api.registration.IModIngredientRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
+import mezz.jei.api.registration.ISubtypeRegistration;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -158,6 +169,62 @@ public final class JeiPluginTests {
     }
 
     /**
+     * JEI lists every stack of ZAS³'s and SS13 Framework's creative tabs: with what the plugin
+     * registers, no two of an item are the same to it. A full one still finds the empty one's
+     * recipes.
+     */
+    @GameTest(template = "empty")
+    public static void compat_061_full_containers_are_listed_beside_empty_ones(GameTestHelper h) {
+        Map<Object, ISubtypeInterpreter<ItemStack>> registered = new HashMap<>();
+        new ZasJeiPlugin().registerItemSubtypes(recording(registered));
+
+        Set<Item> several = new HashSet<>();
+        for (String tab : List.of("zas_atmos:atmospherics", "ss13_framework:main")) {
+            Map<Item, Set<Object>> seen = new HashMap<>();
+            for (ItemStack stack : shown(h, ResourceLocation.parse(tab))) {
+                Item item = stack.getItem();
+                ISubtypeInterpreter<ItemStack> contents = registered.get(item);
+                Object data = contents == null ? null : contents.getSubtypeData(stack, UidContext.Ingredient);
+                Set<Object> others = seen.computeIfAbsent(item, i -> new HashSet<>());
+                if (!others.isEmpty()) {
+                    several.add(item);
+                }
+                h.assertTrue(others.add(data == null ? "none" : data), tab + " lists " + item + " twice for JEI");
+                if (contents != null) {
+                    h.assertTrue(
+                            contents.getSubtypeData(stack, UidContext.Recipe) == null, item + " has other recipes");
+                }
+            }
+            h.assertFalse(seen.isEmpty(), "nothing in " + tab);
+        }
+        h.assertValueEqual(several, registered.keySet(), "the items listed more than once");
+        h.succeed();
+    }
+
+    /** What a creative tab shows. */
+    private static List<ItemStack> shown(GameTestHelper h, ResourceLocation id) {
+        CreativeModeTab tab = BuiltInRegistries.CREATIVE_MODE_TAB
+                .getOptional(ResourceKey.create(Registries.CREATIVE_MODE_TAB, id))
+                .orElseThrow(() -> new GameTestAssertException("no creative tab " + id));
+        tab.buildContents(new CreativeModeTab.ItemDisplayParameters(
+                h.getLevel().enabledFeatures(), true, h.getLevel().registryAccess()));
+        return List.copyOf(tab.getDisplayItems());
+    }
+
+    /** A registration that keeps the interpreter registered for each item. */
+    @SuppressWarnings("unchecked")
+    private static ISubtypeRegistration recording(Map<Object, ISubtypeInterpreter<ItemStack>> into) {
+        Class<ISubtypeRegistration> type = ISubtypeRegistration.class;
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (self, method, args) -> {
+            if (!method.getName().equals("registerSubtypeInterpreter")) {
+                throw new GameTestAssertException("the plugin called " + method.getName());
+            }
+            into.put(args[args.length - 2], (ISubtypeInterpreter<ItemStack>) args[args.length - 1]);
+            return null;
+        }));
+    }
+
+    /**
      * Behind a closed gate the plugin registers nothing, whatever JEI asks of it and however often,
      * and the gate warns once (COMPAT-002). The gate is closed with a range this run's JEI is
      * outside; the registrations fail the test if the plugin touches them.
@@ -170,6 +237,7 @@ public final class JeiPluginTests {
         try {
             h.assertFalse(ViewerData.gases().isEmpty(), "there are gases to register, were the gate open");
             for (int reload = 0; reload < 3; reload++) {
+                plugin.registerItemSubtypes(untouched(ISubtypeRegistration.class));
                 plugin.registerIngredients(untouched(IModIngredientRegistration.class));
                 plugin.registerCategories(untouched(IRecipeCategoryRegistration.class));
                 plugin.registerRecipes(untouched(IRecipeRegistration.class));

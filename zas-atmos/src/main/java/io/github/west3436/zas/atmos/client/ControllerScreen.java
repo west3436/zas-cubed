@@ -594,7 +594,9 @@ public class ControllerScreen extends TguiScreen<ControllerMenu> {
         ui.line(DeviceParts.position(pos), positionX, y, Ui.ROW, Ui.LABEL, Face.BODY);
         String from = p.inZone() && p.linked() ? "zone_and_link" : p.inZone() ? "zone" : "link";
         ui.line(text("from." + from), fromX, y, Ui.ROW, Ui.WHITE, Face.BODY);
-        if (p.byAnother()) {
+        if (p.firelock()) {
+            ui.lineRight(text("part_unpowered"), powerRight, y, Ui.ROW, Ui.LABEL, Face.BODY);
+        } else if (p.byAnother()) {
             // Another provider, such as an APC or an airlock controller, powers it; this one orders it.
             Component shown = text(p.powered() ? "part_another" : "part_off");
             ui.lineRight(shown, powerRight, y, Ui.ROW, p.powered() ? Ui.GOOD : Ui.DIM, Face.BODY);
